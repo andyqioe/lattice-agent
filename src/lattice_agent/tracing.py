@@ -3,16 +3,28 @@
 The OpenHands SDK records OpenTelemetry spans through Laminar (lmnr) when an
 OTLP endpoint is set in the environment. The SDK reads these settings once,
 when openhands.sdk is first imported, so configure() must run before that
-import. The collector in deploy/ maps the spans to Langfuse and holds the
-Langfuse keys, so the agent process never sees them.
+import. A process that starts the SDK in a child process, such as the chat
+launcher, prepares the child environment with apply_settings() instead.
+The collector in deploy/ maps the spans to Langfuse and holds the Langfuse
+keys, so the agent process never sees them.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
+from importlib.metadata import version
+from types import MappingProxyType
+from typing import Final
 
-# The SDK turns tracing on when one of these is set.
+# Every lattice-agent trace carries this tag and the harness version, so evals
+# can compare harness versions.
+HARNESS_TAG: Final = "lattice-agent"
+HARNESS_METADATA: Final[Mapping[str, str]] = MappingProxyType(
+    {"harness_version": version("lattice-agent")}
+)
+
+# The SDK turns tracing on when one of these is set. lmnr reads them in order.
 _ENDPOINT_KEYS = (
     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
     "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -42,9 +54,24 @@ class TracingError(RuntimeError):
 
 
 def configure(env: MutableMapping[str, str]) -> bool:
-    """Prepares env for the OpenHands SDK and tells if tracing is on."""
+    """Prepares env for the OpenHands SDK in this process and tells if tracing is on."""
     if _SDK_MODULE in sys.modules:
         raise TracingError("configure tracing before openhands.sdk is imported")
+    return apply_settings(env)
+
+
+def apply_settings(
+    env: MutableMapping[str, str], default_endpoint: str | None = None
+) -> bool:
+    """Prepares env for a process that runs the OpenHands SDK.
+
+    Args:
+        env: The environment of the process that runs the SDK.
+        default_endpoint: The OTLP endpoint to use when env sets none.
+
+    Returns:
+        Whether the SDK sends traces.
+    """
     laminar_keys = [key for key in _LAMINAR_KEYS if env.get(key)]
     if laminar_keys:
         raise TracingError(
@@ -53,11 +80,18 @@ def configure(env: MutableMapping[str, str]) -> bool:
         )
     for key, value in _LOCAL_DEFAULTS.items():
         env.setdefault(key, value)
-    is_enabled = any(env.get(key) for key in _ENDPOINT_KEYS)
+    if default_endpoint and read_endpoint(env) is None:
+        env["OTEL_EXPORTER_OTLP_ENDPOINT"] = default_endpoint
+    is_enabled = read_endpoint(env) is not None
     has_protocol = any(env.get(key) for key in _PROTOCOL_KEYS)
     if is_enabled and not has_protocol:
         env["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf"
     return is_enabled
+
+
+def read_endpoint(env: Mapping[str, str]) -> str | None:
+    """Returns the OTLP endpoint that the SDK sends traces to, or None."""
+    return next((env[key] for key in _ENDPOINT_KEYS if env.get(key)), None)
 
 
 def flush() -> None:
