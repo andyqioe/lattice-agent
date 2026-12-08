@@ -11,18 +11,22 @@ keys, so the agent process never sees them.
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Mapping, MutableMapping
 from importlib.metadata import version
-from types import MappingProxyType
 from typing import Final
 
-# Every lattice-agent trace carries this tag and the harness version, so evals
-# can compare harness versions.
+# Every lattice-agent trace carries this tag, and its metadata names the harness
+# version, so evals can compare harness versions.
 HARNESS_TAG: Final = "lattice-agent"
-HARNESS_METADATA: Final[Mapping[str, str]] = MappingProxyType(
-    {"harness_version": version("lattice-agent")}
-)
+# Langfuse files each trace under the environment that this variable names, and
+# under "default" when it is unset. The Langfuse SDKs read the same variable.
+ENVIRONMENT_KEY: Final = "LANGFUSE_TRACING_ENVIRONMENT"
+# The environment names that Langfuse accepts. Langfuse keeps "langfuse" for
+# its own environments.
+_ENVIRONMENT_PATTERN: Final = re.compile(r"(?!langfuse)[a-z0-9_-]{1,40}")
+_HARNESS_VERSION: Final = version("lattice-agent")
 
 # The SDK turns tracing on when one of these is set. lmnr reads them in order.
 _ENDPOINT_KEYS = (
@@ -92,6 +96,29 @@ def apply_settings(
 def read_endpoint(env: Mapping[str, str]) -> str | None:
     """Returns the OTLP endpoint that the SDK sends traces to, or None."""
     return next((env[key] for key in _ENDPOINT_KEYS if env.get(key)), None)
+
+
+def read_metadata(env: Mapping[str, str]) -> dict[str, str]:
+    """Returns the metadata of every lattice-agent trace.
+
+    The metadata names the harness version and, when env sets one, the Langfuse
+    environment. The collector moves the environment out of the metadata to the
+    Langfuse environment of each span.
+
+    Raises:
+        TracingError: Langfuse refuses the environment name that env sets.
+    """
+    metadata = {"harness_version": _HARNESS_VERSION}
+    environment = env.get(ENVIRONMENT_KEY)
+    if not environment:
+        return metadata
+    if not _ENVIRONMENT_PATTERN.fullmatch(environment):
+        raise TracingError(
+            f"{ENVIRONMENT_KEY}={environment!r} is not a Langfuse environment: "
+            "use at most 40 lowercase letters, digits, - and _, "
+            'and do not start with "langfuse"'
+        )
+    return metadata | {"environment": environment}
 
 
 def flush() -> None:

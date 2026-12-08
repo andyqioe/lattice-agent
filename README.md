@@ -27,6 +27,7 @@ Langfuse shows each run like this:
 | User | The value of `--user-id` |
 | Tags | `lattice-agent` |
 | Metadata | `harness_version` |
+| Environment | The value of `LANGFUSE_TRACING_ENVIRONMENT`, or `default` |
 | Agent observations | `lattice-agent` (the root) and `conversation` |
 | Generation observations | Each LLM call, with model, messages, token usage and cost |
 | Tool observations | Each tool call, with its input, output and `tool_call_id` |
@@ -54,6 +55,11 @@ A turn shows in Langfuse when the agent finishes the turn, so you do not have to
 | User | The value of `--user-id` |
 | Tags | `lattice-agent`, `chat` |
 | Metadata | `harness_version`, `tenant`, `user` |
+| Environment | The value of `LANGFUSE_TRACING_ENVIRONMENT`, or `default` |
+
+An ACP agent, such as Claude Code, calls its LLM in its own process.
+In a chat with an ACP agent, each turn has one generation, `acp.completion`.
+The generation shows the model, the token usage and the cost that the ACP server reports.
 
 ## Data residency
 
@@ -171,6 +177,7 @@ The command runs Agent Canvas 1.50.0 with these settings:
 | `LLM_API_KEY` | No | The API key of the LLM provider |
 | `LLM_BASE_URL` | No | The base URL of an OpenAI-compatible endpoint |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | The OTLP/HTTP address of the collector. Tracing is off when no OTLP endpoint is set. |
+| `LANGFUSE_TRACING_ENVIRONMENT` | No | The [Langfuse environment](https://langfuse.com/docs/observability/features/environments) of the traces, for example `staging`. Use at most 40 lowercase letters, digits, `-` and `_`. Langfuse uses `default` when the variable is not set. |
 
 The harness uses OTLP over HTTP (`http/protobuf`) unless `OTEL_EXPORTER_OTLP_PROTOCOL` selects a different protocol.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_ENDPOINT` also turn on tracing.
@@ -200,9 +207,16 @@ The exit code tells the result.
 ## Tests
 
 The end-to-end tests need the stack.
-Each test starts a mock LLM and reads the traces back from the Langfuse API.
-One test runs the CLI.
-The other test starts the agent server with the environment of `lattice-agent canvas` and sends two chat messages to it, as the Agent Canvas UI does.
+Each test reads the traces back from the Langfuse API.
+
+- One test runs the CLI with a mock LLM.
+- Two tests start the agent server with the environment of `lattice-agent canvas` and chat with it, as the Agent Canvas UI does.
+  One chat uses the OpenHands agent with a mock LLM.
+  The other chat uses an ACP agent with a fake ACP server, as a chat with Claude Code does.
+- One test sends spans to the collector and checks which spans the collector drops.
+
+The tests set `LANGFUSE_TRACING_ENVIRONMENT` to `e2e`, so Langfuse files the test traces under the environment `e2e`.
+To hide the test traces in Langfuse, clear `e2e` in the Environment filter.
 
 ```bash
 uv run pytest

@@ -14,7 +14,7 @@ from typing import Any, Final
 
 import httpx
 import pytest
-from langfuse_api import COLLECTOR_URL, await_observations
+from langfuse_api import COLLECTOR_URL, ENVIRONMENT, await_observations
 
 pytestmark = pytest.mark.e2e
 
@@ -40,6 +40,7 @@ def test_collector_drops_spans_outside_agent_work(langfuse: httpx.Client) -> Non
     response.raise_for_status()
     observations = await_observations(langfuse, session_id, 1)
     assert [observation["name"] for observation in observations] == ["conversation"]
+    assert observations[0]["environment"] == ENVIRONMENT
 
 
 def _make_payload(spans_by_scope: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
@@ -58,8 +59,16 @@ def _make_payload(spans_by_scope: dict[str, list[dict[str, Any]]]) -> dict[str, 
 def _make_span(
     name: str, session_id: str, parent: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Returns an OTLP span in the session; without a parent, in a new trace."""
+    """Returns an OTLP span in the session; without a parent, in a new trace.
+
+    Like each span of lattice-agent, the span names its Langfuse environment in
+    the trace metadata.
+    """
     start_ns = time.time_ns()
+    attributes = {
+        "session.id": session_id,
+        "lmnr.association.properties.metadata.environment": ENVIRONMENT,
+    }
     span = {
         "traceId": parent["traceId"] if parent else secrets.token_hex(16),
         "spanId": secrets.token_hex(8),
@@ -67,7 +76,10 @@ def _make_span(
         "kind": 1,
         "startTimeUnixNano": str(start_ns),
         "endTimeUnixNano": str(start_ns + _SPAN_DURATION_NS),
-        "attributes": [{"key": "session.id", "value": {"stringValue": session_id}}],
+        "attributes": [
+            {"key": key, "value": {"stringValue": value}}
+            for key, value in attributes.items()
+        ],
     }
     if parent:
         span["parentSpanId"] = parent["spanId"]

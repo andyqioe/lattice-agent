@@ -27,9 +27,9 @@ dev = [
 # Its branch feature/turn-scoped-traces is v1.66.0 with these changes on top.
 # Go back to the PyPI release when OpenHands releases the changes.
 [tool.uv.sources]
-openhands-sdk = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-sdk" }
-openhands-tools = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-tools" }
-openhands-agent-server = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-agent-server" }
+openhands-sdk = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "5656d793b2bed7e598c5a24d97a2c4bc222254fb", subdirectory = "openhands-sdk" }
+openhands-tools = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "5656d793b2bed7e598c5a24d97a2c4bc222254fb", subdirectory = "openhands-tools" }
+openhands-agent-server = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "5656d793b2bed7e598c5a24d97a2c4bc222254fb", subdirectory = "openhands-agent-server" }
 
 [build-system]
 requires = ["hatchling"]

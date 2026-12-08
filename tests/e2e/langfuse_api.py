@@ -16,8 +16,13 @@ COLLECTOR_HEALTH_URL: Final = "http://127.0.0.1:13133/"
 LANGFUSE_URL: Final = "http://127.0.0.1:3000"
 # LiteLLM has a price for this model, so each LLM call also records a cost.
 MODEL: Final = "openai/gpt-4o-mini"
+# Langfuse files every test trace under this environment, so that a person can
+# hide the test traces in the Langfuse UI.
+ENVIRONMENT: Final = "e2e"
 INGEST_TIMEOUT_S: Final = 90
 _OBSERVATION_FIELDS: Final = "core,basic,io,metadata,model,usage,trace_context"
+# The helpers read the observations in pages of this size.
+_PAGE_SIZE: Final = 1000
 
 
 def connect() -> httpx.Client:
@@ -48,26 +53,32 @@ def await_observations(
 
 
 def fetch_observations(langfuse: httpx.Client, session_id: str) -> list[dict[str, Any]]:
-    response = langfuse.get(
-        "/api/public/v2/observations",
-        params={"sessionId": session_id, "fields": _OBSERVATION_FIELDS, "limit": 100},
-    )
-    response.raise_for_status()
-    return response.json()["data"]
+    """Returns the observations of a session."""
+    return _fetch_pages(langfuse, {"sessionId": session_id})
 
 
 def fetch_since(langfuse: httpx.Client, start_time: str) -> list[dict[str, Any]]:
     """Returns the observations that started at start_time (ISO 8601) or later."""
-    response = langfuse.get(
-        "/api/public/v2/observations",
-        params={
-            "fromStartTime": start_time,
-            "fields": _OBSERVATION_FIELDS,
-            "limit": 1000,
-        },
-    )
-    response.raise_for_status()
-    return response.json()["data"]
+    return _fetch_pages(langfuse, {"fromStartTime": start_time})
+
+
+def _fetch_pages(langfuse: httpx.Client, query: dict[str, str]) -> list[dict[str, Any]]:
+    """Returns the observations that match the query, from all pages."""
+    observations: list[dict[str, Any]] = []
+    params: dict[str, str | int] = {
+        **query,
+        "fields": _OBSERVATION_FIELDS,
+        "limit": _PAGE_SIZE,
+    }
+    while True:
+        response = langfuse.get("/api/public/v2/observations", params=params)
+        response.raise_for_status()
+        page = response.json()
+        observations += page["data"]
+        cursor = page["meta"].get("cursor")
+        if len(page["data"]) < _PAGE_SIZE or not cursor:
+            return observations
+        params["cursor"] = cursor
 
 
 def read_scope(observation: dict[str, Any]) -> str | None:

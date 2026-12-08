@@ -2,8 +2,10 @@
 
 Agent Canvas runs each chat in an OpenHands agent server. The test starts that
 agent server with the environment that lattice-agent canvas gives Agent Canvas.
-It sends two messages through the agent server API, as the Agent Canvas UI
-does, and it reads the result from the Langfuse public API.
+It sends messages through the agent server API, as the Agent Canvas UI does,
+and it reads the result from the Langfuse public API. One chat uses the
+OpenHands agent with a scripted LLM. The other uses an ACP agent, as a chat
+with Claude Code does, with a fake ACP server.
 Start the stack first: deploy/init-env.sh, then docker compose -f
 deploy/compose.yaml up -d.
 """
@@ -24,9 +26,11 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Final
 
+import fake_acp
 import httpx
 import pytest
 from langfuse_api import (
+    ENVIRONMENT,
     MODEL,
     await_observations,
     fetch_since,
@@ -39,7 +43,7 @@ from langfuse_api import (
 from mock_llm import MockLLM, ToolCall
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 
-from lattice_agent import canvas
+from lattice_agent import canvas, tracing
 
 pytestmark = pytest.mark.e2e
 
@@ -58,6 +62,9 @@ SCRIPT: Final = [
 # agent.astep with its LLM call, and the finish call.
 # Turn 2: the same, without the title.
 OBSERVATION_COUNT: Final = 14
+# conversation, send_message, generate_title, arun, acp_agent.astep, the
+# acp.completion generation, and its tool call.
+ACP_OBSERVATION_COUNT: Final = 7
 STARTUP_TIMEOUT_S: Final = 120
 TURN_TIMEOUT_S: Final = 60
 
@@ -79,7 +86,12 @@ def agent_server(
     monkeypatch.setenv("HOME", str(home))
     session_key = uuid.uuid4().hex
     settings = canvas.CanvasSettings(user_id=USER_ID, tenant=TENANT, port=0)
-    env = canvas.build_env({"PATH": os.environ["PATH"], "HOME": str(home)}, settings)
+    base = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        tracing.ENVIRONMENT_KEY: ENVIRONMENT,
+    }
+    env = canvas.build_env(base, settings)
     # Agent Canvas gives its agent server these settings.
     env |= {
         "OH_SESSION_API_KEYS_0": session_key,
@@ -122,7 +134,8 @@ def test_each_chat_turn_becomes_one_trace(
     workspace = tmp_path / "workspace"
     workspace.mkdir()
 
-    conversation_id = _start_chat(client, FIRST_MESSAGE, workspace, mock_llm.base_url)
+    agent_settings = {"llm": _configure_llm(mock_llm.base_url)}
+    conversation_id = _start_chat(client, agent_settings, FIRST_MESSAGE, workspace)
     _await_turns(client, conversation_id, 1)
     _send_message(client, conversation_id, SECOND_MESSAGE)
     _await_turns(client, conversation_id, 2)
@@ -132,6 +145,7 @@ def test_each_chat_turn_becomes_one_trace(
     for observation in observations:
         assert observation["sessionId"] == conversation_id
         assert observation["userId"] == USER_ID
+        assert observation["environment"] == ENVIRONMENT
         assert not find_laminar_keys(observation)
 
     first, second = select_named(observations, "conversation")
@@ -147,6 +161,8 @@ def test_each_chat_turn_becomes_one_trace(
         assert sorted(root["tags"]) == ["chat", "lattice-agent"]
         assert root["metadata"]["tenant"] == TENANT
         assert root["metadata"]["harness_version"] == version("lattice-agent")
+        # The collector moves the environment out of the metadata.
+        assert "environment" not in root["metadata"]
     trace_ids = {observation["traceId"] for observation in observations}
     assert trace_ids == {first["traceId"], second["traceId"]}
     assert first["traceId"] != second["traceId"]
@@ -174,21 +190,70 @@ def test_each_chat_turn_becomes_one_trace(
     assert not [obs["name"] for obs in window if read_scope(obs) == "fastapi"]
 
 
-def _start_chat(
-    client: httpx.Client, message: str, workspace: Path, llm_url: str
-) -> str:
-    """Starts a chat as Agent Canvas does, with a streaming LLM."""
-    llm = {
+def test_an_acp_turn_shows_its_model_tokens_and_cost(
+    langfuse: httpx.Client, agent_server: AgentServer, tmp_path: Path
+) -> None:
+    """Claude Code calls its LLM in its own process, so only the ACP server
+    knows the model, the tokens and the cost of a turn."""
+    client = agent_server.client
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    agent_settings = {
+        "agent_kind": "acp",
+        "acp_server": "custom",
+        "acp_command": [sys.executable, str(Path(fake_acp.__file__).resolve())],
+    }
+
+    conversation_id = _start_chat(client, agent_settings, FIRST_MESSAGE, workspace)
+    _await_turns(client, conversation_id, 1)
+
+    observations = await_observations(langfuse, conversation_id, ACP_OBSERVATION_COUNT)
+    assert len(observations) == ACP_OBSERVATION_COUNT
+    for observation in observations:
+        assert observation["environment"] == ENVIRONMENT
+    turn = select_one(observations, "acp.completion")
+    assert turn["type"] == "GENERATION"
+    assert turn["model"] == fake_acp.ANSWERING_MODEL
+    # Langfuse counts the uncached input apart from the cached input.
+    assert turn["usageDetails"]["input"] == fake_acp.INPUT_TOKENS
+    assert turn["usageDetails"]["input_cached_tokens"] == fake_acp.CACHE_READ_TOKENS
+    assert turn["usageDetails"]["input_cache_creation"] == fake_acp.CACHE_WRITE_TOKENS
+    assert turn["usageDetails"]["output"] == fake_acp.OUTPUT_TOKENS
+    assert turn["totalCost"] == pytest.approx(fake_acp.TURN_COST_USD)
+    assert FIRST_MESSAGE in turn["input"]
+    assert fake_acp.REPLY in turn["output"]
+
+    # The server opens the call as "Terminal" with no input, and names the
+    # command in a later update.
+    tool = select_one(observations, fake_acp.COMMAND)
+    assert tool["type"] == "TOOL"
+    assert tool["parentObservationId"] == turn["id"]
+    assert json.loads(tool["input"]) == {"command": fake_acp.COMMAND}
+    assert fake_acp.COMMAND_OUTPUT in tool["output"]
+
+
+def _configure_llm(llm_url: str) -> dict[str, Any]:
+    """Returns the settings of a streaming LLM, as Agent Canvas uses."""
+    return {
         "model": MODEL,
         "base_url": llm_url,
         "api_key": "unused",
         "stream": True,
         "usage_id": "agent",
     }
+
+
+def _start_chat(
+    client: httpx.Client,
+    agent_settings: dict[str, Any],
+    message: str,
+    workspace: Path,
+) -> str:
+    """Starts a chat as Agent Canvas does."""
     response = client.post(
         "/api/conversations",
         json={
-            "agent_settings": {"llm": llm},
+            "agent_settings": agent_settings,
             "workspace": {"working_dir": str(workspace)},
             "initial_message": {**_user_message(message), "run": True},
         },
@@ -232,7 +297,7 @@ def _read_status(
 
 
 def _count_answers(client: httpx.Client, conversation_id: str) -> int:
-    """Counts the results of the finish calls, one in each turn of the script."""
+    """Counts the tool results. Each turn in these tests makes one tool call."""
     response = client.get(
         f"/api/conversations/{conversation_id}/events/count",
         params={"kind": "ObservationEvent"},
