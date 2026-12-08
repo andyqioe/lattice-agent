@@ -10,7 +10,6 @@ import json
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 
 from openhands.sdk import LLM, Conversation
@@ -20,11 +19,10 @@ from openhands.sdk.observability import observe
 from openhands.tools.preset.default import get_default_agent
 from pydantic import SecretStr
 
+from lattice_agent import tracing
+
 # The root span of every run. The collector types it as an agent in Langfuse.
 _TRACE_NAME = "lattice-agent"
-# Every trace carries the harness tag and version, so evals can compare versions.
-_TRACE_TAGS = ["lattice-agent"]
-_TRACE_METADATA = {"harness_version": version("lattice-agent")}
 
 
 class HarnessError(RuntimeError):
@@ -76,8 +74,8 @@ def run_task(task: str, workspace: Path, llm: LLM, user_id: str | None) -> RunOu
         name=_TRACE_NAME,
         session_id=str(conversation_id),
         user_id=user_id,
-        tags=_TRACE_TAGS,
-        metadata=_TRACE_METADATA,
+        tags=[tracing.HARNESS_TAG],
+        metadata=dict(tracing.HARNESS_METADATA),
         # The trace input is the task, and the output is the RunOutcome.
         ignore_inputs=["workspace", "llm", "user_id", "conversation_id"],
     )(_run_conversation)

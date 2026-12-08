@@ -1,8 +1,8 @@
 # lattice-agent
 
 lattice-agent is the agent harness for Lattice.
-The harness runs the default [OpenHands](https://github.com/OpenHands/software-agent-sdk) agent on one task.
-A self-hosted [Langfuse](https://github.com/langfuse/langfuse) records each run as one trace.
+The harness runs the default [OpenHands](https://github.com/OpenHands/software-agent-sdk) agent on one task, or it starts a chat with the agent in [Agent Canvas](https://www.npmjs.com/package/@openhands/agent-canvas), the OpenHands web UI.
+A self-hosted [Langfuse](https://github.com/langfuse/langfuse) records each run, and each turn of a chat, as one trace.
 
 ## How it works
 
@@ -31,6 +31,28 @@ Langfuse shows each run like this:
 | Generation observations | Each LLM call, with model, messages, token usage and cost |
 | Tool observations | Each tool call, with its input, output and `tool_call_id` |
 
+### Chats
+
+`lattice-agent canvas` starts Agent Canvas with the same OpenHands SDK as the CLI.
+Agent Canvas runs an OpenHands agent server, and the agent server sends its spans to the collector.
+
+```
+Browser ──> Agent Canvas ──> agent server ──OTLP/HTTP──> OTel Collector ──> Langfuse
+            127.0.0.1:8100   (OpenHands SDK)
+```
+
+Each turn of a chat is one trace: the user message, the agent's work, and the reply.
+A turn shows in Langfuse when the agent finishes the turn, so you do not have to close the chat.
+
+| Langfuse field | Value in a chat |
+| --- | --- |
+| Session | The conversation ID. One chat is one session. |
+| Trace | One turn |
+| Root observation | `conversation`, with the user message as input and the agent's reply as output |
+| User | The value of `--user-id` |
+| Tags | `lattice-agent`, `chat` |
+| Metadata | `harness_version`, `tenant`, `user` |
+
 ## Data residency
 
 No trace data leaves the machine that runs the stack.
@@ -40,8 +62,14 @@ These settings make sure of it:
 - The stack publishes its ports on `127.0.0.1` only.
 - The harness refuses to start when `LMNR_PROJECT_API_KEY` or `LMNR_BASE_URL` is set, because these send traces to Laminar.
 - The harness sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so LiteLLM reads its price table from the package and does not download it.
+- `lattice-agent canvas` turns off the PostHog telemetry of Agent Canvas in the UI, the agent server and the automation service.
+  Agent Canvas can still show its consent banner for usage data, and it sends no usage data for either answer.
+
+The Agent Canvas UI loads its fonts from Google Fonts, so the browser sends that request.
+The request contains no chat data.
 
 The LLM calls go to the provider that `LLM_MODEL` and `LLM_BASE_URL` select.
+In a chat, they go to the provider that you select in Agent Canvas.
 Use a self-hosted model or a private endpoint if prompts must also stay on your infrastructure.
 
 ## Requirements
@@ -49,6 +77,7 @@ Use a self-hosted model or a private endpoint if prompts must also stay on your 
 - Docker with Compose v2
 - [uv](https://docs.astral.sh/uv/)
 - OpenSSL, which `deploy/init-env.sh` uses to make secrets
+- For chats: Node.js 22 or later, and git
 
 ## Start the stack
 
@@ -92,6 +121,35 @@ Run the agent.
 uv run lattice-agent run "Add a README to this project." --workspace ~/code/demo --user-id andy
 ```
 
+## Chat with the agent
+
+Start the stack first.
+Then start Agent Canvas.
+
+```bash
+uv run lattice-agent canvas --user-id andy
+```
+
+Open http://localhost:8100.
+On the first start, Agent Canvas asks for the LLM: select a provider and a model, or enter a LiteLLM model name and a base URL on the Advanced tab.
+Press Ctrl-C to stop Agent Canvas and its agent server.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--user-id` | Your OS user name | The user to record on the traces |
+| `--tenant` | `local` | The tenant to record in the trace metadata |
+| `--port` | `8100` | The port of the Agent Canvas UI |
+
+The command runs Agent Canvas 1.50.0 with these settings:
+
+- The agent server runs from the OpenHands SDK that lattice-agent installs.
+  For a git install of the SDK, the command downloads that commit to `~/.cache/lattice-agent/software-agent-sdk` on the first start.
+- Agent Canvas keeps its settings and chats in `~/.lattice-agent/canvas`, apart from `~/.openhands`.
+  So it does not change an Agent Canvas that you start with `npx @openhands/agent-canvas`.
+- Agent Canvas uses ports 8100, 18100 and 18101, so it can run next to an Agent Canvas on the default ports.
+- The traces go to `http://127.0.0.1:4318`, unless an `OTEL_EXPORTER_OTLP_*` variable selects a different collector.
+  The command stops when no collector answers there.
+
 ## Configuration
 
 | Variable | Required | Meaning |
@@ -124,10 +182,14 @@ The exit code tells the result.
 | 1 | The agent stopped before it finished, for example because of an error or the iteration limit. |
 | 2 | The settings are not correct. The harness did not start the agent. |
 
+`lattice-agent canvas` also exits with 2 when it cannot start Agent Canvas.
+
 ## Tests
 
-The end-to-end test needs the stack.
-The test starts a mock LLM, runs the CLI, and reads the trace back from the Langfuse API.
+The end-to-end tests need the stack.
+Each test starts a mock LLM and reads the traces back from the Langfuse API.
+One test runs the CLI.
+The other test starts the agent server with the environment of `lattice-agent canvas` and sends two chat messages to it, as the Agent Canvas UI does.
 
 ```bash
 uv run pytest

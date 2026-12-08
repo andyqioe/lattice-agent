@@ -3,6 +3,8 @@
 The server answers each chat completion with the next tool call in its script.
 The position in the script is the number of assistant messages in the request,
 so the answers depend only on the conversation and not on server state.
+A request with "stream": true gets the answer as server-sent events, like the
+OpenAI API, because Agent Canvas streams by default.
 """
 
 from __future__ import annotations
@@ -67,7 +69,19 @@ class MockLLM:
                     return
                 length = int(self.headers.get("Content-Length", "0"))
                 request = json.loads(self.rfile.read(length))
-                self._send(HTTPStatus.OK, answer(request))
+                body = answer(request)
+                if request.get("stream"):
+                    self._send_events(_stream_chunks(body))
+                    return
+                self._send(HTTPStatus.OK, body)
+
+            def _send_events(self, chunks: list[dict[str, Any]]) -> None:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for chunk in chunks:
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
 
             def do_GET(self) -> None:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -84,6 +98,24 @@ class MockLLM:
                 return
 
         return _Handler
+
+
+def _stream_chunks(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """Splits a completion into stream chunks: the message, the end, the usage."""
+    choice = body["choices"][0]
+    tool_calls = [
+        {"index": index, **tool_call}
+        for index, tool_call in enumerate(choice["message"]["tool_calls"])
+    ]
+    header = {key: body[key] for key in ["id", "created", "model"]}
+    header["object"] = "chat.completion.chunk"
+    message_delta = {"role": "assistant", "content": None, "tool_calls": tool_calls}
+    return [
+        header | {"choices": [{"index": 0, "delta": message_delta}]},
+        header
+        | {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]},
+        header | {"choices": [], "usage": body["usage"]},
+    ]
 
 
 def _completion_body(turn: int, step: ToolCall, model: str) -> dict[str, Any]:

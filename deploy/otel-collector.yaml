@@ -55,6 +55,11 @@ processors:
       - delete_key(span.attributes, "lmnr.association.properties.metadata.tool_call_id")
       - replace_all_patterns(span.attributes, "key", "^lmnr\\.association\\.properties\\.metadata\\.", "langfuse.trace.metadata.")
 
+      # The agent server of Agent Canvas cannot set a user id. lattice-agent
+      # canvas puts the user in the trace metadata, and the trace gets its user
+      # from there.
+      - set(span.attributes["user.id"], span.attributes["langfuse.trace.metadata.user"]) where span.attributes["user.id"] == nil and span.attributes["langfuse.trace.metadata.user"] != nil
+
       # Observation types.
       # "lattice-agent" is the root span of a harness run, and "conversation" is
       # the root span of each OpenHands conversation in it.
@@ -70,9 +75,10 @@ processors:
       - delete_key(span.attributes, "lmnr.span.input") where span.attributes["lmnr.span.type"] == "LLM"
       - delete_key(span.attributes, "lmnr.span.output") where span.attributes["lmnr.span.type"] == "LLM"
 
-      # Inputs and outputs of all other spans. The input of agent.step is the
-      # Python repr of the conversation object, and conversation.run has none.
-      - delete_key(span.attributes, "lmnr.span.input") where span.name == "agent.step" or span.attributes["lmnr.span.input"] == "{}"
+      # Inputs and outputs of all other spans. The input of agent.step and
+      # agent.astep is the Python repr of the conversation and its callbacks,
+      # and conversation.run has none.
+      - delete_key(span.attributes, "lmnr.span.input") where IsMatch(span.name, "^agent\\.a?step$") or span.attributes["lmnr.span.input"] == "{}"
       - set(span.attributes["langfuse.observation.input"], span.attributes["lmnr.span.input"]) where span.attributes["lmnr.span.input"] != nil
       - set(span.attributes["langfuse.observation.output"], span.attributes["lmnr.span.output"]) where span.attributes["lmnr.span.output"] != nil
 
