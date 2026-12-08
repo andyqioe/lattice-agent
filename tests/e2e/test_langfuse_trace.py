@@ -13,53 +13,30 @@ import json
 import os
 import subprocess
 import sys
-import time
 import uuid
 from collections import Counter
-from collections.abc import Iterator
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
+from langfuse_api import (
+    COLLECTOR_URL,
+    MODEL,
+    await_observations,
+    find_laminar_keys,
+    select_named,
+    select_one,
+    select_typed,
+)
 from mock_llm import COMPLETION_TOKENS, PROMPT_TOKENS, MockLLM, ToolCall
 
 pytestmark = pytest.mark.e2e
 
-REPO_DIR = Path(__file__).resolve().parents[2]
-ENV_FILE = REPO_DIR / "deploy" / ".env"
-COLLECTOR_URL = "http://127.0.0.1:4318"
-COLLECTOR_HEALTH_URL = "http://127.0.0.1:13133/"
-LANGFUSE_URL = "http://127.0.0.1:3000"
-# LiteLLM has a price for this model, so the run also records a cost.
-MODEL = "openai/gpt-4o-mini"
-INGEST_TIMEOUT_S = 90
 # lattice-agent, conversation, send_message, run, 2 x agent.step,
 # 2 x LLM call, 2 x tool call
 OBSERVATION_COUNT = 10
 ANSWER = "printed the marker"
-
-
-@pytest.fixture(scope="module")
-def langfuse() -> Iterator[httpx.Client]:
-    keys = _read_env_file(ENV_FILE)
-    _require_healthy(COLLECTOR_HEALTH_URL)
-    _require_healthy(f"{LANGFUSE_URL}/api/public/health")
-    auth = (
-        keys["LANGFUSE_INIT_PROJECT_PUBLIC_KEY"],
-        keys["LANGFUSE_INIT_PROJECT_SECRET_KEY"],
-    )
-    with httpx.Client(base_url=LANGFUSE_URL, auth=auth, timeout=10) as client:
-        yield client
-
-
-@pytest.fixture
-def mock_llm(request: pytest.FixtureRequest) -> Iterator[MockLLM]:
-    server = MockLLM(request.param)
-    server.start()
-    yield server
-    server.stop()
 
 
 MARKER = f"lattice-e2e-{uuid.uuid4().hex[:8]}"
@@ -82,7 +59,9 @@ def test_agent_run_becomes_one_trace(
     summary = json.loads(run.stdout)
     assert summary["status"] == "finished"
     assert summary["answer"] == ANSWER
-    observations = _wait_for_observations(langfuse, summary["conversation_id"])
+    observations = await_observations(
+        langfuse, summary["conversation_id"], OBSERVATION_COUNT
+    )
 
     by_type = Counter(observation["type"] for observation in observations)
     assert by_type == {"AGENT": 2, "SPAN": 4, "GENERATION": 2, "TOOL": 2}
@@ -90,9 +69,9 @@ def test_agent_run_becomes_one_trace(
     for observation in observations:
         assert observation["sessionId"] == summary["conversation_id"]
         assert observation["userId"] == user_id
-        assert not _laminar_keys(observation)
+        assert not find_laminar_keys(observation)
 
-    root = _only(observations, name="lattice-agent")
+    root = select_one(observations, name="lattice-agent")
     assert root["type"] == "AGENT"
     assert root["parentObservationId"] is None
     assert root["tags"] == ["lattice-agent"]
@@ -101,17 +80,17 @@ def test_agent_run_becomes_one_trace(
     assert json.loads(root["input"]) == {"task": task}
     assert json.loads(root["output"]) == summary
 
-    conversation = _only(observations, name="conversation")
+    conversation = select_one(observations, name="conversation")
     assert conversation["type"] == "AGENT"
     assert conversation["parentObservationId"] == root["id"]
 
-    message = _only(observations, name="conversation.send_message")
+    message = select_one(observations, name="conversation.send_message")
     assert task in message["input"]
 
-    for step in _named(observations, "agent.step"):
+    for step in select_named(observations, "agent.step"):
         assert step["input"] is None
 
-    generations = _typed(observations, "GENERATION")
+    generations = select_typed(observations, "GENERATION")
     for generation in generations:
         assert generation["model"] == MODEL
         assert generation["usageDetails"]["input"] == PROMPT_TOKENS
@@ -120,12 +99,12 @@ def test_agent_run_becomes_one_trace(
         assert task in generation["input"]
     assert f"echo {MARKER}" in generations[0]["output"]
 
-    terminal = _only(observations, name="TerminalAction")
+    terminal = select_one(observations, name="TerminalAction")
     assert terminal["type"] == "TOOL"
     assert f"echo {MARKER}" in terminal["input"]
     assert MARKER in terminal["output"]
     assert terminal["metadata"]["tool_call_id"] == "call_0"
-    finish = _only(observations, name="FinishAction")
+    finish = select_one(observations, name="FinishAction")
     assert ANSWER in finish["output"]
 
 
@@ -155,71 +134,3 @@ def _run_cli(
     return subprocess.run(
         command, env=env, capture_output=True, text=True, timeout=300, check=False
     )
-
-
-def _wait_for_observations(
-    langfuse: httpx.Client, session_id: str
-) -> list[dict[str, Any]]:
-    """Polls until Langfuse has ingested every observation of the session."""
-    deadline = time.monotonic() + INGEST_TIMEOUT_S
-    observations: list[dict[str, Any]] = []
-    while time.monotonic() < deadline:
-        observations = _fetch_observations(langfuse, session_id)
-        if len(observations) >= OBSERVATION_COUNT:
-            return observations
-        time.sleep(2)
-    names = sorted(observation["name"] for observation in observations)
-    pytest.fail(f"Langfuse has {len(observations)} observations: {names}")
-
-
-def _fetch_observations(
-    langfuse: httpx.Client, session_id: str
-) -> list[dict[str, Any]]:
-    response = langfuse.get(
-        "/api/public/v2/observations",
-        params={
-            "sessionId": session_id,
-            "fields": "core,basic,io,metadata,model,usage,trace_context",
-            "limit": 100,
-        },
-    )
-    response.raise_for_status()
-    return response.json()["data"]
-
-
-def _named(observations: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
-    return [observation for observation in observations if observation["name"] == name]
-
-
-def _typed(observations: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
-    matches = [obs for obs in observations if obs["type"] == kind]
-    return sorted(matches, key=lambda observation: observation["startTime"])
-
-
-def _only(observations: list[dict[str, Any]], name: str) -> dict[str, Any]:
-    matches = _named(observations, name)
-    assert len(matches) == 1, f"expected one {name}, found {len(matches)}"
-    return matches[0]
-
-
-def _laminar_keys(observation: dict[str, Any]) -> list[str]:
-    metadata = observation.get("metadata") or {}
-    return [key for key in metadata if "lmnr." in key]
-
-
-def _read_env_file(path: Path) -> dict[str, str]:
-    if not path.exists():
-        pytest.fail(f"{path} is missing. Run deploy/init-env.sh first.")
-    lines = path.read_text().splitlines()
-    settings = (line.split("=", 1) for line in lines if "=" in line)
-    return {key: value for key, value in settings if not key.startswith("#")}
-
-
-def _require_healthy(url: str) -> None:
-    try:
-        httpx.get(url, timeout=5).raise_for_status()
-    except httpx.HTTPError as error:
-        pytest.fail(
-            f"{url} is not healthy ({error}). "
-            "Start the stack: docker compose -f deploy/compose.yaml up -d"
-        )

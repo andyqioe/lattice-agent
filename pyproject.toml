@@ -15,17 +15,21 @@ lattice-agent = "lattice_agent.cli:main"
 [dependency-groups]
 dev = [
     "httpx>=0.28",
+    # The chat e2e test runs the agent server of Agent Canvas.
+    "openhands-agent-server==1.66.0",
     "pyright>=1.1.400",
     "pytest>=9",
     "ruff>=0.14",
 ]
 
-# The fork adds one trace per chat turn (OPENHANDS_OBSERVABILITY_ROOT_SCOPE=turn).
-# Its branch feature/turn-scoped-traces is v1.66.0 with that change on top.
-# Go back to the PyPI release when OpenHands releases the change.
+# The fork adds one trace per chat turn (OPENHANDS_OBSERVABILITY_ROOT_SCOPE=turn),
+# and it keeps the span of each concurrent LLM call apart.
+# Its branch feature/turn-scoped-traces is v1.66.0 with these changes on top.
+# Go back to the PyPI release when OpenHands releases the changes.
 [tool.uv.sources]
-openhands-sdk = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "057e602fd609db23e39ffea1821b60ec24368208", subdirectory = "openhands-sdk" }
-openhands-tools = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "057e602fd609db23e39ffea1821b60ec24368208", subdirectory = "openhands-tools" }
+openhands-sdk = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-sdk" }
+openhands-tools = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-tools" }
+openhands-agent-server = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "035bc5c69db5b6d3802600211369f1ab45c09aaf", subdirectory = "openhands-agent-server" }
 
 [build-system]
 requires = ["hatchling"]
