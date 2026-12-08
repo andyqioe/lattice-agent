@@ -55,6 +55,10 @@ A turn shows in Langfuse when the agent finishes the turn, so you do not have to
 | Tags | `lattice-agent`, `chat` |
 | Metadata | `harness_version`, `tenant`, `user` |
 
+An ACP agent, such as Claude Code, calls its LLM in its own process.
+In a chat with an ACP agent, each turn has one generation, `acp.completion`.
+The generation shows the model, the token usage and the cost that the ACP server reports.
+
 ## Data residency
 
 No trace data leaves the machine that runs the stack.
@@ -189,9 +193,13 @@ The exit code tells the result.
 ## Tests
 
 The end-to-end tests need the stack.
-Each test starts a mock LLM and reads the traces back from the Langfuse API.
-One test runs the CLI.
-The other test starts the agent server with the environment of `lattice-agent canvas` and sends two chat messages to it, as the Agent Canvas UI does.
+Each test reads the traces back from the Langfuse API.
+
+- One test runs the CLI with a mock LLM.
+- Two tests start the agent server with the environment of `lattice-agent canvas` and chat with it, as the Agent Canvas UI does.
+  One chat uses the OpenHands agent with a mock LLM.
+  The other chat uses an ACP agent with a fake ACP server, as a chat with Claude Code does.
+- One test sends spans to the collector and checks which spans the collector drops.
 
 ```bash
 uv run pytest

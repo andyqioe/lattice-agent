@@ -81,10 +81,12 @@ processors:
       # Generations: the SDK names the span "llm.<LiteLLM model name>". Langfuse
       # reads the messages from gen_ai.input.messages and gen_ai.output.messages,
       # and lmnr.span.input and lmnr.span.output hold a second copy of them.
+      # The turn of an ACP agent, "acp.completion", has only the lmnr copy, and
+      # names its model in gen_ai.request.model and gen_ai.response.model.
       - set(span.attributes["langfuse.observation.model.name"], span.name) where span.attributes["lmnr.span.type"] == "LLM" and IsMatch(span.name, "^llm\\.")
       - replace_pattern(span.attributes["langfuse.observation.model.name"], "^llm\\.", "") where span.attributes["langfuse.observation.model.name"] != nil
-      - delete_key(span.attributes, "lmnr.span.input") where span.attributes["lmnr.span.type"] == "LLM"
-      - delete_key(span.attributes, "lmnr.span.output") where span.attributes["lmnr.span.type"] == "LLM"
+      - delete_key(span.attributes, "lmnr.span.input") where span.attributes["gen_ai.input.messages"] != nil
+      - delete_key(span.attributes, "lmnr.span.output") where span.attributes["gen_ai.output.messages"] != nil
 
       # Inputs and outputs of all other spans. The input of agent.step and
       # agent.astep is the Python repr of the conversation and its callbacks,
