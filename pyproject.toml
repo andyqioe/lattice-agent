@@ -20,6 +20,13 @@ dev = [
     "ruff>=0.14",
 ]
 
+# The fork adds one trace per chat turn (OPENHANDS_OBSERVABILITY_ROOT_SCOPE=turn).
+# Its branch feature/turn-scoped-traces is v1.66.0 with that change on top.
+# Go back to the PyPI release when OpenHands releases the change.
+[tool.uv.sources]
+openhands-sdk = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "057e602fd609db23e39ffea1821b60ec24368208", subdirectory = "openhands-sdk" }
+openhands-tools = { git = "https://github.com/andyqioe/software-agent-sdk", rev = "057e602fd609db23e39ffea1821b60ec24368208", subdirectory = "openhands-tools" }
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
