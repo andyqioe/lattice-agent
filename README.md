@@ -13,7 +13,7 @@ lattice-agent ──OTLP/HTTP──> OTel Collector ──OTLP/HTTP + API keys�
 
 The OpenHands SDK writes OpenTelemetry spans through Laminar (`lmnr`).
 The harness sends these spans to the collector in `deploy/`.
-The collector removes the duplicate LiteLLM spans, maps the Laminar attributes to Langfuse attributes, and sends the result to Langfuse.
+The collector removes the duplicate LiteLLM spans and the spans that are not part of agent work, maps the Laminar attributes to Langfuse attributes, and sends the result to Langfuse.
 Only the collector holds the Langfuse API keys.
 The agent process does not get the keys, so an agent sandbox cannot read them.
 
@@ -35,6 +35,8 @@ Langfuse shows each run like this:
 
 `lattice-agent canvas` starts Agent Canvas with the same OpenHands SDK as the CLI.
 Agent Canvas runs an OpenHands agent server, and the agent server sends its spans to the collector.
+The agent server also makes a span for each HTTP request and for each update that an ACP agent streams.
+The collector drops these spans, because they are not part of a turn.
 
 ```
 Browser ──> Agent Canvas ──> agent server ──OTLP/HTTP──> OTel Collector ──> Langfuse

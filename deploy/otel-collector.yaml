@@ -30,6 +30,17 @@ processors:
     limit_percentage: 80
     spike_limit_percentage: 25
 
+  # The agent server of Agent Canvas also traces each HTTP request (the UI polls
+  # several endpoints every few seconds) and each update that an ACP agent
+  # streams. These spans are not part of a chat turn, and they are most of the
+  # spans: Langfuse would list each request as a trace, and one ACP turn would
+  # hold hundreds of acp.notification spans.
+  filter/server_noise:
+    error_mode: ignore
+    trace_conditions:
+      - scope.name == "fastapi"
+      - span.name == "acp.notification"
+
   # The SDK span "llm.<model>" already records each LLM call with its messages,
   # usage and cost. The lmnr LiteLLM instrumentation records the same call again
   # in a child span. Without this filter, Langfuse counts every call twice.
@@ -98,5 +109,5 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, filter/duplicate_llm, transform/langfuse, batch]
+      processors: [memory_limiter, filter/server_noise, filter/duplicate_llm, transform/langfuse, batch]
       exporters: [otlp_http/langfuse]

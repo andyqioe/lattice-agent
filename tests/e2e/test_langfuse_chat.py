@@ -19,6 +19,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Final
@@ -28,7 +29,9 @@ import pytest
 from langfuse_api import (
     MODEL,
     await_observations,
+    fetch_since,
     find_laminar_keys,
+    read_scope,
     select_named,
     select_one,
     select_typed,
@@ -63,6 +66,7 @@ TURN_TIMEOUT_S: Final = 60
 class AgentServer:
     client: httpx.Client
     log_path: Path
+    started_at: str
 
 
 @pytest.fixture
@@ -86,6 +90,7 @@ def agent_server(
     }
     port = _find_port()
     log_path = tmp_path / "agent-server.log"
+    started_at = datetime.now(UTC).isoformat()
     command = [str(AGENT_SERVER), "--host", "127.0.0.1", "--port", str(port)]
     with log_path.open("w") as log:
         server = subprocess.Popen(
@@ -98,7 +103,9 @@ def agent_server(
                 timeout=30,
             ) as client:
                 _await_ready(client, server, log_path)
-                yield AgentServer(client=client, log_path=log_path)
+                yield AgentServer(
+                    client=client, log_path=log_path, started_at=started_at
+                )
         finally:
             server.terminate()
             server.wait(timeout=30)
@@ -160,6 +167,11 @@ def test_each_chat_turn_becomes_one_trace(
         assert generation["output"]
 
     assert "Failed to detach context" not in agent_server.log_path.read_text()
+
+    # The agent server also traces each HTTP request, and the collector drops
+    # these spans. The spans of a request end before the turns that follow it.
+    window = fetch_since(langfuse, agent_server.started_at)
+    assert not [obs["name"] for obs in window if read_scope(obs) == "fastapi"]
 
 
 def _start_chat(

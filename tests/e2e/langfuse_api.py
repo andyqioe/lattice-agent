@@ -56,6 +56,25 @@ def fetch_observations(langfuse: httpx.Client, session_id: str) -> list[dict[str
     return response.json()["data"]
 
 
+def fetch_since(langfuse: httpx.Client, start_time: str) -> list[dict[str, Any]]:
+    """Returns the observations that started at start_time (ISO 8601) or later."""
+    response = langfuse.get(
+        "/api/public/v2/observations",
+        params={
+            "fromStartTime": start_time,
+            "fields": _OBSERVATION_FIELDS,
+            "limit": 1000,
+        },
+    )
+    response.raise_for_status()
+    return response.json()["data"]
+
+
+def read_scope(observation: dict[str, Any]) -> str | None:
+    """Returns the name of the instrumentation scope that made the span."""
+    return (observation.get("metadata") or {}).get("scope.name")
+
+
 def select_named(observations: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     """Returns the observations with this name, the oldest first."""
     matches = [
