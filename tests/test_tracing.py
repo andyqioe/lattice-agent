@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from importlib.metadata import version
 
 import pytest
 
@@ -64,3 +65,31 @@ def test_configure_refuses_to_run_after_the_sdk_import(
 
     with pytest.raises(tracing.TracingError, match=r"before openhands\.sdk"):
         tracing.configure({})
+
+
+def test_read_metadata_names_the_harness_version() -> None:
+    assert tracing.read_metadata({}) == {"harness_version": version("lattice-agent")}
+
+
+@pytest.mark.parametrize("environment", ["e2e", "staging_2", "x" * 40])
+def test_read_metadata_names_the_langfuse_environment(environment: str) -> None:
+    env = {tracing.ENVIRONMENT_KEY: environment}
+
+    metadata = tracing.read_metadata(env)
+
+    assert metadata == {
+        "harness_version": version("lattice-agent"),
+        "environment": environment,
+    }
+
+
+@pytest.mark.parametrize(
+    "environment", ["Production", "e2e tests", "langfuse-e2e", "x" * 41]
+)
+def test_read_metadata_refuses_an_environment_that_langfuse_refuses(
+    environment: str,
+) -> None:
+    env = {tracing.ENVIRONMENT_KEY: environment}
+
+    with pytest.raises(tracing.TracingError, match="is not a Langfuse environment"):
+        tracing.read_metadata(env)

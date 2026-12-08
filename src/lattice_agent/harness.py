@@ -63,11 +63,18 @@ def load_llm(env: Mapping[str, str]) -> LLM:
     )
 
 
-def run_task(task: str, workspace: Path, llm: LLM, user_id: str | None) -> RunOutcome:
+def run_task(
+    task: str,
+    workspace: Path,
+    llm: LLM,
+    user_id: str | None,
+    metadata: Mapping[str, str],
+) -> RunOutcome:
     """Runs the agent on task until it finishes or stops.
 
     The run is one trace. Its root span has the task as input and the outcome as
-    output, and the session id is the conversation id.
+    output, and the session id is the conversation id. Every span of the trace
+    carries the metadata.
     """
     conversation_id = uuid.uuid4()
     traced_run = observe(
@@ -75,7 +82,7 @@ def run_task(task: str, workspace: Path, llm: LLM, user_id: str | None) -> RunOu
         session_id=str(conversation_id),
         user_id=user_id,
         tags=[tracing.HARNESS_TAG],
-        metadata=dict(tracing.HARNESS_METADATA),
+        metadata=dict(metadata),
         # The trace input is the task, and the output is the RunOutcome.
         ignore_inputs=["workspace", "llm", "user_id", "conversation_id"],
     )(_run_conversation)

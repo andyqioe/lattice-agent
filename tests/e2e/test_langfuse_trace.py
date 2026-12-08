@@ -22,6 +22,7 @@ import httpx
 import pytest
 from langfuse_api import (
     COLLECTOR_URL,
+    ENVIRONMENT,
     MODEL,
     await_observations,
     find_laminar_keys,
@@ -30,6 +31,8 @@ from langfuse_api import (
     select_typed,
 )
 from mock_llm import COMPLETION_TOKENS, PROMPT_TOKENS, MockLLM, ToolCall
+
+from lattice_agent import tracing
 
 pytestmark = pytest.mark.e2e
 
@@ -69,6 +72,7 @@ def test_agent_run_becomes_one_trace(
     for observation in observations:
         assert observation["sessionId"] == summary["conversation_id"]
         assert observation["userId"] == user_id
+        assert observation["environment"] == ENVIRONMENT
         assert not find_laminar_keys(observation)
 
     root = select_one(observations, name="lattice-agent")
@@ -121,6 +125,7 @@ def _run_cli(
         "LLM_API_KEY": "unused",
         "LLM_BASE_URL": llm_url,
         "OTEL_EXPORTER_OTLP_ENDPOINT": COLLECTOR_URL,
+        tracing.ENVIRONMENT_KEY: ENVIRONMENT,
     }
     command = [
         str(Path(sys.executable).parent / "lattice-agent"),

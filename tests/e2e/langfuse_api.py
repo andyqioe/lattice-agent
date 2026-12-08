@@ -16,6 +16,9 @@ COLLECTOR_HEALTH_URL: Final = "http://127.0.0.1:13133/"
 LANGFUSE_URL: Final = "http://127.0.0.1:3000"
 # LiteLLM has a price for this model, so each LLM call also records a cost.
 MODEL: Final = "openai/gpt-4o-mini"
+# Langfuse files every test trace under this environment, so that a person can
+# hide the test traces in the Langfuse UI.
+ENVIRONMENT: Final = "e2e"
 INGEST_TIMEOUT_S: Final = 90
 _OBSERVATION_FIELDS: Final = "core,basic,io,metadata,model,usage,trace_context"
 

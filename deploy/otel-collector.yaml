@@ -66,6 +66,12 @@ processors:
       - delete_key(span.attributes, "lmnr.association.properties.metadata.tool_call_id")
       - replace_all_patterns(span.attributes, "key", "^lmnr\\.association\\.properties\\.metadata\\.", "langfuse.trace.metadata.")
 
+      # Environment: lattice-agent puts the Langfuse environment in the trace
+      # metadata. Laminar ignores OTEL_RESOURCE_ATTRIBUTES, so an agent process
+      # cannot set the deployment.environment.name resource attribute instead.
+      - set(span.attributes["langfuse.environment"], span.attributes["langfuse.trace.metadata.environment"]) where span.attributes["langfuse.trace.metadata.environment"] != nil
+      - delete_key(span.attributes, "langfuse.trace.metadata.environment")
+
       # The agent server of Agent Canvas cannot set a user id. lattice-agent
       # canvas puts the user in the trace metadata, and the trace gets its user
       # from there.

@@ -8,7 +8,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import Iterator
-from importlib.metadata import distribution
+from importlib.metadata import distribution, version
 from pathlib import Path
 
 import pytest
@@ -26,7 +26,11 @@ with open(os.environ["CANVAS_RECORD"], "w") as record:
 
 
 def test_build_env_sends_each_chat_turn_to_the_collector() -> None:
-    base = {"PATH": "/usr/bin", "OH_AGENT_SERVER_GIT_REF": "main"}
+    base = {
+        "PATH": "/usr/bin",
+        "OH_AGENT_SERVER_GIT_REF": "main",
+        tracing.ENVIRONMENT_KEY: "e2e",
+    }
 
     env = canvas.build_env(base, SETTINGS)
 
@@ -36,7 +40,8 @@ def test_build_env_sends_each_chat_turn_to_the_collector() -> None:
     assert env["OPENHANDS_OBSERVABILITY_ROOT_SCOPE"] == "turn"
     assert env["OPENHANDS_OBSERVABILITY_TAGS"] == "lattice-agent,chat"
     assert json.loads(env["OPENHANDS_OBSERVABILITY_METADATA"]) == {
-        **tracing.HARNESS_METADATA,
+        "harness_version": version("lattice-agent"),
+        "environment": "e2e",
         "user": "andy",
         "tenant": "acme",
     }

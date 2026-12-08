@@ -93,7 +93,7 @@ def build_env(base: Mapping[str, str], settings: CanvasSettings) -> dict[str, st
     env = {key: value for key, value in base.items() if key not in _SOURCE_KEYS}
     tracing.apply_settings(env, default_endpoint=COLLECTOR_ENDPOINT)
     metadata = {
-        **tracing.HARNESS_METADATA,
+        **tracing.read_metadata(env),
         "user": settings.user_id,
         "tenant": settings.tenant,
     }

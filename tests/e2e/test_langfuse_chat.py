@@ -30,6 +30,7 @@ import fake_acp
 import httpx
 import pytest
 from langfuse_api import (
+    ENVIRONMENT,
     MODEL,
     await_observations,
     fetch_since,
@@ -42,7 +43,7 @@ from langfuse_api import (
 from mock_llm import MockLLM, ToolCall
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 
-from lattice_agent import canvas
+from lattice_agent import canvas, tracing
 
 pytestmark = pytest.mark.e2e
 
@@ -85,7 +86,12 @@ def agent_server(
     monkeypatch.setenv("HOME", str(home))
     session_key = uuid.uuid4().hex
     settings = canvas.CanvasSettings(user_id=USER_ID, tenant=TENANT, port=0)
-    env = canvas.build_env({"PATH": os.environ["PATH"], "HOME": str(home)}, settings)
+    base = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        tracing.ENVIRONMENT_KEY: ENVIRONMENT,
+    }
+    env = canvas.build_env(base, settings)
     # Agent Canvas gives its agent server these settings.
     env |= {
         "OH_SESSION_API_KEYS_0": session_key,
@@ -139,6 +145,7 @@ def test_each_chat_turn_becomes_one_trace(
     for observation in observations:
         assert observation["sessionId"] == conversation_id
         assert observation["userId"] == USER_ID
+        assert observation["environment"] == ENVIRONMENT
         assert not find_laminar_keys(observation)
 
     first, second = select_named(observations, "conversation")
@@ -154,6 +161,8 @@ def test_each_chat_turn_becomes_one_trace(
         assert sorted(root["tags"]) == ["chat", "lattice-agent"]
         assert root["metadata"]["tenant"] == TENANT
         assert root["metadata"]["harness_version"] == version("lattice-agent")
+        # The collector moves the environment out of the metadata.
+        assert "environment" not in root["metadata"]
     trace_ids = {observation["traceId"] for observation in observations}
     assert trace_ids == {first["traceId"], second["traceId"]}
     assert first["traceId"] != second["traceId"]
@@ -200,6 +209,8 @@ def test_an_acp_turn_shows_its_model_tokens_and_cost(
 
     observations = await_observations(langfuse, conversation_id, ACP_OBSERVATION_COUNT)
     assert len(observations) == ACP_OBSERVATION_COUNT
+    for observation in observations:
+        assert observation["environment"] == ENVIRONMENT
     turn = select_one(observations, "acp.completion")
     assert turn["type"] == "GENERATION"
     assert turn["model"] == fake_acp.ANSWERING_MODEL

@@ -67,13 +67,14 @@ def _run(args: argparse.Namespace) -> int:
 
     try:
         llm = harness.load_llm(os.environ)
-    except harness.HarnessError as error:
+        metadata = tracing.read_metadata(os.environ)
+    except (harness.HarnessError, tracing.TracingError) as error:
         return _fail(str(error))
     # stdout carries only the outcome, so that callers can parse it.
     # The agent prints its progress to stdout, so the CLI sends it to stderr.
     with contextlib.redirect_stdout(sys.stderr):
         outcome = harness.run_task(
-            args.task, args.workspace.resolve(), llm, args.user_id
+            args.task, args.workspace.resolve(), llm, args.user_id, metadata
         )
         tracing.flush()
     print(outcome.to_json())
