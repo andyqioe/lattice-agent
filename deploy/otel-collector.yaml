@@ -1,0 +1,96 @@
+# OpenTelemetry collector between OpenHands agents and Langfuse.
+#
+# The OpenHands SDK records its spans through Laminar (lmnr), which stores
+# sessions, users, tags, inputs and outputs in lmnr.* attributes. Langfuse does
+# not read those attributes. This collector rewrites them to the attributes that
+# Langfuse reads, then sends the spans to Langfuse with the project keys.
+# Agent processes only need the collector address. They never hold Langfuse keys.
+#
+# Attribute reference:
+# - Langfuse: packages/shared/src/server/otel/attributes.ts in andyqioe/langfuse
+# - Laminar: lmnr/opentelemetry_lib/tracing/attributes.py in the lmnr package
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  basic_auth/langfuse:
+    client_auth:
+      username: ${env:LANGFUSE_PUBLIC_KEY}
+      password: ${env:LANGFUSE_SECRET_KEY}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+
+  # The SDK span "llm.<model>" already records each LLM call with its messages,
+  # usage and cost. The lmnr LiteLLM instrumentation records the same call again
+  # in a child span. Without this filter, Langfuse counts every call twice.
+  filter/duplicate_llm:
+    error_mode: ignore
+    trace_conditions:
+      - span.attributes["lmnr.span.instrumentation_scope.name"] == "litellm"
+
+  transform/langfuse:
+    error_mode: ignore
+    trace_statements:
+      # lmnr names the service after the full path of the program it runs in.
+      - replace_pattern(resource.attributes["service.name"], "^.*/", "")
+
+      # Trace identity: the session is the OpenHands conversation id.
+      - set(span.attributes["session.id"], span.attributes["lmnr.association.properties.session_id"]) where span.attributes["lmnr.association.properties.session_id"] != nil
+      - set(span.attributes["user.id"], span.attributes["lmnr.association.properties.user_id"]) where span.attributes["lmnr.association.properties.user_id"] != nil
+      - set(span.attributes["langfuse.trace.tags"], span.attributes["lmnr.association.properties.tags"]) where span.attributes["lmnr.association.properties.tags"] != nil
+
+      # Metadata: the tool call id belongs to one tool span, and the rest
+      # belongs to the whole conversation.
+      - set(span.attributes["langfuse.observation.metadata.tool_call_id"], span.attributes["lmnr.association.properties.metadata.tool_call_id"]) where span.attributes["lmnr.association.properties.metadata.tool_call_id"] != nil
+      - delete_key(span.attributes, "lmnr.association.properties.metadata.tool_call_id")
+      - replace_all_patterns(span.attributes, "key", "^lmnr\\.association\\.properties\\.metadata\\.", "langfuse.trace.metadata.")
+
+      # Observation types.
+      # "lattice-agent" is the root span of a harness run, and "conversation" is
+      # the root span of each OpenHands conversation in it.
+      - set(span.attributes["langfuse.observation.type"], "agent") where span.name == "lattice-agent" or span.name == "conversation"
+      - set(span.attributes["langfuse.observation.type"], "tool") where span.attributes["lmnr.span.type"] == "TOOL"
+      - set(span.attributes["langfuse.observation.type"], "generation") where span.attributes["lmnr.span.type"] == "LLM"
+
+      # Generations: the SDK names the span "llm.<LiteLLM model name>". Langfuse
+      # reads the messages from gen_ai.input.messages and gen_ai.output.messages,
+      # and lmnr.span.input and lmnr.span.output hold a second copy of them.
+      - set(span.attributes["langfuse.observation.model.name"], span.name) where span.attributes["lmnr.span.type"] == "LLM" and IsMatch(span.name, "^llm\\.")
+      - replace_pattern(span.attributes["langfuse.observation.model.name"], "^llm\\.", "") where span.attributes["langfuse.observation.model.name"] != nil
+      - delete_key(span.attributes, "lmnr.span.input") where span.attributes["lmnr.span.type"] == "LLM"
+      - delete_key(span.attributes, "lmnr.span.output") where span.attributes["lmnr.span.type"] == "LLM"
+
+      # Inputs and outputs of all other spans. The input of agent.step is the
+      # Python repr of the conversation object, and conversation.run has none.
+      - delete_key(span.attributes, "lmnr.span.input") where span.name == "agent.step" or span.attributes["lmnr.span.input"] == "{}"
+      - set(span.attributes["langfuse.observation.input"], span.attributes["lmnr.span.input"]) where span.attributes["lmnr.span.input"] != nil
+      - set(span.attributes["langfuse.observation.output"], span.attributes["lmnr.span.output"]) where span.attributes["lmnr.span.output"] != nil
+
+      # The remaining lmnr.* attributes describe Laminar internals.
+      - delete_matching_keys(span.attributes, "^lmnr\\.")
+
+  batch: {}
+
+exporters:
+  otlp_http/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    auth:
+      authenticator: basic_auth/langfuse
+
+service:
+  extensions: [health_check, basic_auth/langfuse]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/duplicate_llm, transform/langfuse, batch]
+      exporters: [otlp_http/langfuse]
