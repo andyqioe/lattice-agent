@@ -99,13 +99,24 @@ To open the UI, go to http://localhost:3000.
 The sign-in email is `admin@lattice.local`.
 The password is the value of `LANGFUSE_INIT_USER_PASSWORD` in `deploy/.env`.
 
-## Run a task
+## Install the command
 
-Install the harness.
+Install `lattice-agent` as a uv tool, so that the command works in every folder.
+Run this command in the repository folder.
 
 ```bash
-uv sync
+uv tool install --editable . --constraints <(uv export --frozen --no-dev --no-emit-project --no-hashes --quiet)
 ```
+
+- The tool gets the dependency versions in `uv.lock`, so it runs the same OpenHands SDK as the tests.
+- With `--editable`, the tool runs the code in this folder, so `git pull` also updates the command.
+- After a pull that changes `uv.lock`, run the install command again.
+- uv puts the command in `~/.local/bin`. If your shell does not find the command, run `uv tool update-shell`.
+
+`uv sync` alone installs the command only in `.venv`.
+Then `uv run lattice-agent` works only in the repository folder, and a plain `lattice-agent` gives "command not found".
+
+## Run a task
 
 Set the LLM and the collector endpoint.
 
@@ -118,7 +129,7 @@ export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 Run the agent.
 
 ```bash
-uv run lattice-agent run "Add a README to this project." --workspace ~/code/demo --user-id andy
+lattice-agent run "Add a README to this project." --workspace ~/code/demo --user-id andy
 ```
 
 ## Chat with the agent
@@ -127,7 +138,7 @@ Start the stack first.
 Then start Agent Canvas.
 
 ```bash
-uv run lattice-agent canvas --user-id andy
+lattice-agent canvas --user-id andy
 ```
 
 Open http://localhost:8100.
