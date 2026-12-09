@@ -24,10 +24,11 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator, Mapping
+from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Final, assert_never
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
+from lattice_agent.mcp_config import HttpServer, Server, StdioServer
 
 _FUSEFS: Final = "mcpfs-fusefs"
 _FUSERMOUNT: Final = "fusermount3"
@@ -50,7 +51,7 @@ _OCTAL_ESCAPE: Final = re.compile(rb"\\([0-7]{3})")
 _MOUNT_HINT: Final = """\
 MCP servers are mounted as files at {root}.
 - Each MCP tool is a command in {root}/tools.
-- To find a tool, run `{root}/search --tools WORDS`.
+- To find a tool, run {search}.
 - To read how to call a tool, run `{root}/tools/NAME --help`.
 - To call a tool, run `{root}/tools/NAME --option VALUE` or \
 `{root}/tools/NAME '{{"option": VALUE}}'`.
@@ -62,56 +63,14 @@ class McpfsError(RuntimeError):
     """mcpfs cannot mount the MCP servers."""
 
 
-class _ServerBase(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+class SearchMode(StrEnum):
+    """The tool search that the mount hint tells the agent to use."""
 
-    # mcpfs cancels a tool call or a resource read after this time.
-    # mcpfs uses 5 s when the config does not set a time.
-    timeout_s: PositiveInt | None = None
-
-
-class StdioServer(_ServerBase):
-    """An MCP server that mcpfs starts as a local command and talks to on stdio."""
-
-    command: str
-    args: tuple[str, ...] = ()
-
-
-class HttpServer(_ServerBase):
-    """An MCP server at a Streamable HTTP endpoint."""
-
-    url: str
-
-
-type Server = StdioServer | HttpServer
-
-
-class _Config(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    servers: dict[str, Server] = Field(alias="mcpServers", min_length=1)
-
-
-def load_config(path: Path) -> dict[str, Server]:
-    """Reads the servers of an MCP config file.
-
-    The file is JSON with the mcpServers object of other MCP clients:
-    {"mcpServers": {"NAME": {"command": "...", "args": [...]}}} for a local
-    server, or {"mcpServers": {"NAME": {"url": "https://..."}}} for an HTTP
-    server. Each server can also set "timeout_s".
-
-    Raises:
-        McpfsError: The file cannot be read, or it is not a valid config.
-    """
-    try:
-        config = _Config.model_validate_json(path.read_bytes())
-    except OSError as error:
-        raise McpfsError(f"cannot read the MCP config: {error}") from error
-    except ValidationError as error:
-        raise McpfsError(
-            f"{path} is not a valid MCP config: {_format_errors(error)}"
-        ) from error
-    return dict(config.servers)
+    # Lists the tools whose name or description holds the query text.
+    LITERAL = "literal"
+    # Ranks the tools by meaning with a local embedding model. The terminal of
+    # the agent needs MCPFS_SEMANTIC_PYTHON and MCPFS_SEMANTIC_MODEL.
+    SEMANTIC = "semantic"
 
 
 def build_args(servers: Mapping[str, Server], mountpoint: Path) -> list[str]:
@@ -127,9 +86,9 @@ def build_args(servers: Mapping[str, Server], mountpoint: Path) -> list[str]:
     return args
 
 
-def describe_mount(root: Path) -> str:
+def describe_mount(root: Path, search: SearchMode = SearchMode.LITERAL) -> str:
     """Returns the instructions that tell the agent how to use the mount."""
-    return _MOUNT_HINT.format(root=root)
+    return _MOUNT_HINT.format(root=root, search=_search_command(root, search))
 
 
 def is_mounted(path: Path) -> bool:
@@ -180,6 +139,16 @@ def mount(servers: Mapping[str, Server], mountpoint: Path) -> Iterator[None]:
         yield
     finally:
         _teardown(process, fusermount, mountpoint)
+
+
+def _search_command(root: Path, search: SearchMode) -> str:
+    match search:
+        case SearchMode.LITERAL:
+            return f"`{root}/search --tools WORDS`"
+        case SearchMode.SEMANTIC:
+            return f"`{root}/search --semantic --tools 'WHAT YOU NEED'`"
+        case _:
+            assert_never(search)
 
 
 def _build_server_args(name: str, server: Server) -> list[str]:
@@ -267,10 +236,3 @@ def _require_command(name: str) -> str:
     if path is None:
         raise McpfsError(f"{name} is not on PATH: {_INSTALL_HINTS[name]}")
     return path
-
-
-def _format_errors(error: ValidationError) -> str:
-    return "; ".join(
-        f"{'.'.join(map(str, detail['loc'])) or 'file'}: {detail['msg']}"
-        for detail in error.errors()
-    )

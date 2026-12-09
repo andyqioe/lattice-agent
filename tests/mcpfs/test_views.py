@@ -21,6 +21,7 @@ import pytest
 from probes import run_command
 
 from lattice_agent import mcpfs
+from lattice_agent.mcp_config import Server, StdioServer
 
 pytestmark = pytest.mark.mcpfs
 
@@ -33,7 +34,7 @@ SERVERS: Final = ("alpha", "beta")
 @pytest.fixture(scope="module")
 def single(
     fusefs: str,
-    make_dummy: Callable[..., mcpfs.StdioServer],
+    make_dummy: Callable[..., StdioServer],
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Path]:
     """A mount of one dummy server."""
@@ -45,13 +46,13 @@ def single(
 @pytest.fixture(scope="module")
 def merged(
     fusefs: str,
-    make_dummy: Callable[..., mcpfs.StdioServer],
+    make_dummy: Callable[..., StdioServer],
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Path]:
     """A mount of two dummy servers and one server that does not start."""
-    servers: dict[str, mcpfs.Server] = {name: make_dummy(name) for name in SERVERS}
+    servers: dict[str, Server] = {name: make_dummy(name) for name in SERVERS}
     missing = tmp_path_factory.mktemp("missing") / "no-such-server"
-    servers["broken"] = mcpfs.StdioServer(command=str(missing))
+    servers["broken"] = StdioServer(command=str(missing))
     mountpoint = tmp_path_factory.mktemp("merged") / "mcp"
     with mcpfs.mount(servers, mountpoint):
         yield mountpoint
