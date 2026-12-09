@@ -34,6 +34,17 @@ def test_build_args() -> None:
     ]
 
 
+def test_build_args_refuses_server_flag() -> None:
+    """mcpfs reads --server in the arguments of a server as the next server."""
+    servers: dict[str, Server] = {
+        "mock": StdioServer(command="python3", args=("mock.py", "--server", "a")),
+        "local": StdioServer(command="python3", args=("server.py",)),
+    }
+
+    with pytest.raises(mcpfs.McpfsError, match="cannot start the servers mock: "):
+        mcpfs.build_args(servers, Path("/tmp/mcp"))
+
+
 @pytest.mark.parametrize("missing", ["mcpfs-fusefs", "setpriv", "fusermount3"])
 def test_mount_needs_commands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str

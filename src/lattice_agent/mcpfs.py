@@ -34,6 +34,7 @@ _FUSEFS: Final = "mcpfs-fusefs"
 _FUSERMOUNT: Final = "fusermount3"
 _SETPRIV: Final = "setpriv"
 _STDIO_URI: Final = "stdio://"
+_SERVER_FLAG: Final = "--server"
 # mcpfs gives each server 120 s to connect and 120 s to list its catalog, and it
 # starts all the servers at the same time.
 _MOUNT_TIMEOUT_S: Final = 250.0
@@ -79,7 +80,22 @@ def build_args(servers: Mapping[str, Server], mountpoint: Path) -> list[str]:
     Each server gets a directory of its own, also when it is the only server.
     A server that does not start does not stop the others: mcpfs shows its
     error in NAME/error.txt. The mount fails only when no server starts.
+
+    Raises:
+        McpfsError: The arguments of a stdio server have --server. mcpfs reads
+            it as the start of the next server, and has no way to escape it.
     """
+    clashes = [
+        name
+        for name, server in servers.items()
+        if isinstance(server, StdioServer) and _SERVER_FLAG in server.args
+    ]
+    if clashes:
+        raise McpfsError(
+            f"mcpfs cannot start the servers {', '.join(clashes)}: their "
+            f"arguments have {_SERVER_FLAG}, which mcpfs reads as the start of "
+            "the next server"
+        )
     args = ["mount", str(mountpoint), "--allow-partial-mount"]
     for name, server in servers.items():
         args += _build_server_args(name, server)
@@ -157,10 +173,17 @@ def _build_server_args(name: str, server: Server) -> list[str]:
     )
     match server:
         case HttpServer():
-            return ["--server", name, server.url, *timeout_args]
+            return [_SERVER_FLAG, name, server.url, *timeout_args]
         case StdioServer():
             command = [server.command, *server.args]
-            return ["--server", name, _STDIO_URI, *timeout_args, "--command", *command]
+            return [
+                _SERVER_FLAG,
+                name,
+                _STDIO_URI,
+                *timeout_args,
+                "--command",
+                *command,
+            ]
 
 
 def _await_mount(

@@ -16,12 +16,12 @@ from typing import Final, assert_never
 from openhands.sdk import LLM, Agent, AgentContext, Conversation
 from openhands.sdk.conversation import get_agent_final_response
 from openhands.sdk.conversation.state import ConversationExecutionStatus
-from openhands.sdk.event import ActionEvent, Event
+from openhands.sdk.event import ActionEvent, Event, ObservationEvent
 from openhands.sdk.llm.utils.metrics import Metrics
 from openhands.sdk.mcp import MCPServer
 from openhands.sdk.observability import observe
 from openhands.tools.preset.default import get_default_agent
-from openhands.tools.terminal import TerminalAction
+from openhands.tools.terminal import TerminalAction, TerminalObservation
 from pydantic import SecretStr
 
 from lattice_agent import mcpfs, tracing
@@ -75,13 +75,22 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class Command:
+    """A terminal command of the agent, and the output that the agent saw."""
+
+    line: str
+    # Empty when the run stopped before the command gave its output.
+    output: str
+
+
+@dataclass(frozen=True)
 class RunOutcome:
     conversation_id: str
     status: ConversationExecutionStatus
     answer: str
     usage: Usage
     # The terminal commands of the agent, in order.
-    commands: tuple[str, ...]
+    commands: tuple[Command, ...]
 
     @property
     def is_finished(self) -> bool:
@@ -94,7 +103,7 @@ class RunOutcome:
                 "status": self.status.value,
                 "answer": self.answer,
                 "usage": asdict(self.usage),
-                "commands": list(self.commands),
+                "commands": [asdict(command) for command in self.commands],
             }
         )
 
@@ -226,9 +235,15 @@ def _read_usage(metrics: Metrics) -> Usage:
     )
 
 
-def _list_commands(events: Sequence[Event]) -> tuple[str, ...]:
+def _list_commands(events: Sequence[Event]) -> tuple[Command, ...]:
+    outputs = {
+        event.action_id: event.observation.text
+        for event in events
+        if isinstance(event, ObservationEvent)
+        and isinstance(event.observation, TerminalObservation)
+    }
     return tuple(
-        event.action.command
+        Command(event.action.command, outputs.get(event.id, ""))
         for event in events
         if isinstance(event, ActionEvent) and isinstance(event.action, TerminalAction)
     )

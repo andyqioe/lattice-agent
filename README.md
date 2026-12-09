@@ -273,7 +273,10 @@ The harness writes the outcome of the run to stdout as one JSON object.
     "output_tokens": 812,
     "cost_usd": 0.0731
   },
-  "commands": ["ls /tmp/mcp/tools", "/tmp/mcp/tools/add --first 2 --second 3"]
+  "commands": [
+    {"line": "/tmp/mcp/search --tools add", "output": "tools/add\n"},
+    {"line": "/tmp/mcp/tools/add --first 2 --second 3", "output": "{\"result\": 5}\n"}
+  ]
 }
 ```
 
@@ -282,7 +285,7 @@ The harness writes the outcome of the run to stdout as one JSON object.
 | `status` | `finished`, or why the agent stopped: `error` (for example at `--max-steps`) or `stuck` |
 | `answer` | The last message of the agent |
 | `usage` | The LLM calls of the run and their tokens. `input_tokens` counts all prompt tokens, also the tokens that were read from or written to the prompt cache. `cost_usd` is the cost that the provider reports, or that LiteLLM calculates from its price list. It is 0 when neither knows the price of the model. |
-| `commands` | The terminal commands of the agent, in order |
+| `commands` | The terminal commands of the agent, in order. `line` is the command, and `output` is the output that the agent saw. `output` is empty when the run stopped before the command ended. |
 
 The agent progress and the logs go to stderr.
 The exit code tells the result.

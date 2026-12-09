@@ -67,8 +67,7 @@ def test_run_mounts(
     root = tmp_path / "mcp"
     workspace = make_workspace(tmp_path)
     command = (
-        f"ls {root}/tools | wc -l > count.txt && "
-        f"{root}/tools/add --first 2 --second 3 > sum.json"
+        f"ls {root}/tools | wc -l && {root}/tools/add --first 2 --second 3 > sum.json"
     )
     use_tools = ToolCall("terminal", {"command": command, "summary": "use MCP"})
     llm = start_llm([use_tools, FINISH])
@@ -83,9 +82,10 @@ def test_run_mounts(
     assert f"mcpfs-fusefs: mounted at {root.resolve()}\n" in run.stderr
     outcome = json.loads(run.stdout)
     assert outcome["status"] == "finished"
-    assert outcome["commands"] == [command]
+    [entry] = outcome["commands"]
+    assert entry["line"] == command
+    assert entry["output"].strip() == "50"
     assert outcome["usage"]["llm_calls"] == 2
-    assert (workspace / "count.txt").read_text().strip() == "50"
     assert json.loads((workspace / "sum.json").read_text()) == {"result": 5}
     system_prompt = json.dumps(llm.requests[0]["messages"][0])
     assert f"MCP servers are mounted as files at {root}." in system_prompt
