@@ -1,87 +1,24 @@
-"""The harness reads an MCP config and builds the mcpfs mount command.
+"""The harness builds the mcpfs mount command and the mount hint.
 
 These tests need no FUSE. tests/mcpfs has the tests that mount.
 """
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 import pytest
 
 from lattice_agent import mcpfs
-
-
-def test_load_config(tmp_path: Path) -> None:
-    config = _write(
-        tmp_path,
-        {
-            "mcpServers": {
-                "local": {"command": "python3", "args": ["server.py", "-v"]},
-                "docs": {"url": "https://example.com/mcp", "timeout_s": 60},
-            }
-        },
-    )
-
-    assert mcpfs.load_config(config) == {
-        "local": mcpfs.StdioServer(command="python3", args=("server.py", "-v")),
-        "docs": mcpfs.HttpServer(url="https://example.com/mcp", timeout_s=60),
-    }
-
-
-@pytest.mark.parametrize(
-    ("servers", "error"),
-    [
-        ({"a": {"command": "x", "url": "https://x"}}, "Extra inputs are not permitted"),
-        ({"a": {}}, "Field required"),
-        ({"a": {"url": "https://x", "args": ["y"]}}, "Extra inputs are not permitted"),
-        ({"a": {"command": "x", "env": {"K": "V"}}}, "Extra inputs are not permitted"),
-        ({"a": {"command": "x", "timeout_s": 0}}, "greater than 0"),
-        ({"a": {"command": "x", "timeout_s": "5"}}, "valid integer"),
-        ({"a": {"command": ["x"]}}, "valid string"),
-        ({}, "mcpServers: Dictionary should have at least 1 item"),
-    ],
-    ids=[
-        "command-and-url",
-        "no-transport",
-        "args-with-url",
-        "unknown-key",
-        "zero-timeout",
-        "string-timeout",
-        "command-list",
-        "no-servers",
-    ],
-)
-def test_load_config_rejects_servers(
-    tmp_path: Path, servers: dict[str, object], error: str
-) -> None:
-    config = _write(tmp_path, {"mcpServers": servers})
-
-    with pytest.raises(mcpfs.McpfsError, match="is not a valid MCP config") as raised:
-        mcpfs.load_config(config)
-    assert error in str(raised.value)
-
-
-def test_load_config_rejects_files(tmp_path: Path) -> None:
-    not_json = tmp_path / "not.json"
-    not_json.write_text("{")
-    no_servers = _write(tmp_path, {"servers": {}})
-
-    with pytest.raises(mcpfs.McpfsError, match="file: Invalid JSON"):
-        mcpfs.load_config(not_json)
-    with pytest.raises(mcpfs.McpfsError, match="mcpServers: Field required"):
-        mcpfs.load_config(no_servers)
-    with pytest.raises(mcpfs.McpfsError, match="cannot read the MCP config"):
-        mcpfs.load_config(tmp_path / "missing.json")
+from lattice_agent.mcp_config import HttpServer, Server, StdioServer
 
 
 def test_build_args() -> None:
-    servers: dict[str, mcpfs.Server] = {
-        "local": mcpfs.StdioServer(command="python3", args=("server.py",)),
-        "docs": mcpfs.HttpServer(url="https://example.com/mcp", timeout_s=60),
-        "slow": mcpfs.StdioServer(command="slow-server", timeout_s=1),
+    servers: dict[str, Server] = {
+        "local": StdioServer(command="python3", args=("server.py",)),
+        "docs": HttpServer(url="https://example.com/mcp", timeout_s=60),
+        "slow": StdioServer(command="slow-server", timeout_s=1),
     }
 
     args = mcpfs.build_args(servers, Path("/tmp/mcp"))
@@ -97,6 +34,17 @@ def test_build_args() -> None:
     ]
 
 
+def test_build_args_refuses_server_flag() -> None:
+    """mcpfs reads --server in the arguments of a server as the next server."""
+    servers: dict[str, Server] = {
+        "mock": StdioServer(command="python3", args=("mock.py", "--server", "a")),
+        "local": StdioServer(command="python3", args=("server.py",)),
+    }
+
+    with pytest.raises(mcpfs.McpfsError, match="cannot start the servers mock: "):
+        mcpfs.build_args(servers, Path("/tmp/mcp"))
+
+
 @pytest.mark.parametrize("missing", ["mcpfs-fusefs", "setpriv", "fusermount3"])
 def test_mount_needs_commands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
@@ -108,7 +56,7 @@ def test_mount_needs_commands(
         command.write_text("#!/bin/sh\nexit 1\n")
         command.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir))
-    servers: dict[str, mcpfs.Server] = {"a": mcpfs.StdioServer(command="x")}
+    servers: dict[str, Server] = {"a": StdioServer(command="x")}
 
     with (
         pytest.raises(mcpfs.McpfsError, match=f"{missing} is not on PATH"),
@@ -133,13 +81,15 @@ def test_describe_mount() -> None:
     hint = mcpfs.describe_mount(Path("/tmp/mcp"))
 
     assert hint.startswith("MCP servers are mounted as files at /tmp/mcp.\n")
-    assert "`/tmp/mcp/search --tools WORDS`" in hint
+    assert "To find a tool, run `/tmp/mcp/search --tools WORDS`." in hint
     assert "`/tmp/mcp/tools/NAME --help`" in hint
     assert "`/tmp/mcp/tools/NAME '{\"option\": VALUE}'`" in hint
     assert "/tmp/mcp/SERVER/error.txt" in hint
 
 
-def _write(tmp_path: Path, config: object) -> Path:
-    path = tmp_path / "mcp.json"
-    path.write_text(json.dumps(config))
-    return path
+def test_describe_mount_semantic() -> None:
+    hint = mcpfs.describe_mount(Path("/tmp/mcp"), mcpfs.SearchMode.SEMANTIC)
+
+    search = "`/tmp/mcp/search --semantic --tools 'WHAT YOU NEED'`"
+    assert f"To find a tool, run {search}." in hint
+    assert "--tools WORDS" not in hint

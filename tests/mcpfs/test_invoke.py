@@ -19,6 +19,7 @@ import pytest
 from probes import run_command
 
 from lattice_agent import mcpfs
+from lattice_agent.mcp_config import StdioServer
 
 pytestmark = pytest.mark.mcpfs
 
@@ -30,7 +31,7 @@ _TIMEOUT_S: Final = 1
 @pytest.fixture(scope="module")
 def root(
     fusefs: str,
-    make_dummy: Callable[..., mcpfs.StdioServer],
+    make_dummy: Callable[..., StdioServer],
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Path]:
     servers = {
