@@ -42,11 +42,13 @@ packages = ["src/lattice_agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The mcpfs tests drive the agent with the scripted LLM of the e2e tests.
-pythonpath = ["tests/e2e"]
+# The eval tests import the evals package. The mcpfs tests drive the agent with
+# the scripted LLM of the e2e tests.
+pythonpath = [".", "tests/e2e"]
 markers = [
     "e2e: needs the stack from deploy/compose.yaml",
     "mcpfs: needs Linux with FUSE 3 and mcpfs-fusefs on PATH, else skips",
+    "network: needs PyPI, else skips",
 ]
 
 [tool.ruff]

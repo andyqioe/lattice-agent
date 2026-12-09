@@ -1,0 +1,702 @@
+[
+  {
+    "name": "manage_aws_athena_query_executions",
+    "description": "Execute and manage AWS Athena SQL queries.\n\n        This tool provides comprehensive operations for AWS Athena query management, including\n        starting new queries, monitoring execution status, retrieving results, and analyzing\n        performance statistics.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag if start-query-execution contains any write operation for example DDL commands, Insert, Update, Delete Commands or any flag updates\n        - Appropriate AWS permissions for Athena query operations\n\n        ## Operations\n        - **batch-get-query-execution**: Get details for up to 50 query executions by their IDs\n        - **get-query-execution**: Get complete information about a single query execution\n        - **get-query-results**: Retrieve the results of a completed query\n        - **get-query-runtime-statistics**: Get performance statistics for a query execution\n        - **list-query-executions**: List available query execution IDs (up to 50)\n        - **start-query-execution**: Execute a new SQL query\n        - **stop-query-execution**: Cancel a running query\n\n        ## Example\n        ```python\n        # Start a new query\n        response = await manage_aws_athena_queries(\n            operation='start-query-execution',\n            query_string='SELECT * FROM my_database.my_table LIMIT 10',\n            query_execution_context={'Database': 'my_database', 'Catalog': 'my_catalog'},\n            work_group='primary',\n        )\n\n        # Get the query results\n        results = await manage_aws_athena_queries(\n            operation='get-query-results', query_execution_id=response.query_execution_id\n        )\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            query_execution_id: ID of the query execution\n            query_execution_ids: List of query execution IDs (max 50)\n            query_string: The SQL query string to execute\n            client_request_token: Unique token for idempotent requests\n            query_execution_context: Context with database and catalog information\n            result_configuration: Configuration for query results location and encryption\n            work_group: The name of the workgroup\n            execution_parameters: Parameters for parameterized queries\n            result_reuse_configuration: Query result reuse behavior configuration\n            max_results: Maximum number of results to return\n            next_token: Pagination token\n            query_result_type: Type of query results to return (DATA_ROWS or DATA_MANIFEST)\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/athena/athena_query_handler.py",
+    "line": 64
+  },
+  {
+    "name": "manage_aws_athena_named_queries",
+    "description": "Manage saved SQL queries in AWS Athena.\n\n        This tool provides operations for creating, retrieving, updating, and deleting named queries\n        in AWS Athena. Named queries are saved SQL statements that can be easily reused, shared with\n        team members, and executed without having to rewrite complex queries.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-named-query, delete-named-query, and update-named-query operations\n        - Appropriate AWS permissions for Athena named query operations\n\n        ## Operations\n        - **batch-get-named-query**: Get details for up to 50 named queries by their IDs\n        - **create-named-query**: Save a new SQL query with a name and description\n        - **delete-named-query**: Remove a saved query\n        - **get-named-query**: Retrieve a single named query by ID\n        - **list-named-queries**: List available named query IDs\n        - **update-named-query**: Modify an existing named query\n\n        ## Example\n        ```python\n        # Create a named query\n        create_response = await manage_aws_athena_named_queries(\n            operation='create-named-query',\n            name='Daily Active Users',\n            description='Query to calculate daily active users',\n            database='analytics',\n            query_string='SELECT date, COUNT(DISTINCT user_id) AS active_users FROM user_events GROUP BY date ORDER BY date DESC',\n            work_group='primary',\n        )\n\n        # Later, retrieve the named query\n        query = await manage_aws_athena_named_queries(\n            operation='get-named-query', named_query_id=create_response.named_query_id\n        )\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            named_query_id: ID of the named query\n            named_query_ids: List of named query IDs (max 50)\n            name: Name of the named query\n            description: Description of the named query (max 1024 chars)\n            database: Database context for the named query\n            query_string: The SQL query string\n            client_request_token: Unique token for idempotent requests\n            work_group: The name of the workgroup\n            max_results: Maximum number of results to return\n            next_token: Pagination token\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/athena/athena_query_handler.py",
+    "line": 493
+  },
+  {
+    "name": "create_data_processing_role",
+    "description": "Create a new IAM role for data processing services.\n\n        This tool creates a new IAM role with the appropriate trust relationship for the specified\n        data processing service (Glue, EMR, or Athena). It can also attach managed policies and\n        add an inline policy to the role.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag\n        - The role name must be unique within your AWS account\n        - Valid AWS credentials with permissions to create IAM roles\n\n        ## Service Types\n        - **glue**: Creates a role that can be assumed by the Glue service\n        - **emr**: Creates a role that can be assumed by the EMR service\n        - **athena**: Creates a role that can be assumed by the Athena service\n\n        ## Supported Managed Policies\n        Only the following AWS managed policies can be attached, based on service type:\n        - Glue: 'arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole'\n        - EMR: 'arn:aws:iam::aws:policy/service-role/AmazonElasticMapReduceRole',\n          'arn:aws:iam::aws:policy/service-role/AmazonEMRServicePolicy_v2'\n        - Athena: 'arn:aws:iam::aws:policy/AmazonAthenaFullAccess'\n\n        ## Inline Policy Restrictions\n        - Statements cannot use `NotAction` with `Effect: Allow`\n        - Actions cannot be `*` or use a wildcard in the service prefix\n        - IAM actions are limited to iam:PassRole, iam:GetRole and iam:ListRoles\n\n        ## Usage Tips\n        - Always provide a descriptive name and description for the role\n        - Attach only the necessary managed policies to follow least privilege\n        - Use inline policies for custom permissions specific to your use case\n        - Consider adding S3 access permissions for data sources and targets\n\n        Args:\n            ctx: The MCP context\n            role_name: Name of the IAM role to create\n            service_type: Type of data processing service\n            description: Optional description for the IAM role\n            managed_policy_arns: Optional list of managed policy ARNs to attach\n            inline_policy: Optional inline policy to add to the role\n\n        Returns:\n            CallToolResult: Information about the created role\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/commons/common_resource_handler.py",
+    "line": 361
+  },
+  {
+    "name": "manage_aws_glue_databases",
+    "description": "Manage AWS Glue Data Catalog databases with both read and write operations.\n\n        This tool provides operations for managing Glue Data Catalog databases, including creating,\n        updating, retrieving, listing, and deleting databases. It serves as the primary mechanism\n        for database management within the AWS Glue Data Catalog.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-database, update-database, and delete-database operations\n        - Appropriate AWS permissions for Glue Data Catalog operations\n\n        ## Operations\n        - **create-database**: Create a new database in the Glue Data Catalog\n        - **delete-database**: Delete an existing database from the Glue Data Catalog\n        - **get-database**: Retrieve detailed information about a specific database\n        - **list-databases**: List all databases in the Glue Data Catalog\n        - **update-database**: Update an existing database's properties\n\n        ## Usage Tips\n        - Use the get-database or list-databases operations first to check existing databases\n        - Database names must be unique within your AWS account and region\n        - Deleting a database will also delete all tables within it\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform (create-database, delete-database, get-database, list-databases, update-database)\n            database_name: Name of the database (required for most operations)\n            description: Description of the database\n            location_uri: Location URI of the database\n            parameters: Additional parameters for the database\n            catalog_id: ID of the catalog (optional, defaults to account ID)\n            max_results: The maximum number of databases to return in one response.\n            next_token: A continuation string token, if this is a continuation call.\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/data_catalog_handler.py",
+    "line": 79
+  },
+  {
+    "name": "manage_aws_glue_tables",
+    "description": "Manage AWS Glue Data Catalog tables with both read and write operations.\n\n        This tool provides comprehensive operations for managing Glue Data Catalog tables,\n        including creating, updating, retrieving, listing, searching, and deleting tables.\n        Tables define the schema and metadata for data stored in various formats and locations.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-table, update-table, and delete-table operations\n        - Database must exist before creating tables within it\n        - Appropriate AWS permissions for Glue Data Catalog operations\n\n        ## Operations\n        - **create-table**: Create a new table in the specified database\n        - **delete-table**: Delete an existing table from the database\n        - **get-table**: Retrieve detailed information about a specific table\n        - **list-tables**: List all tables in the specified database\n        - **update-table**: Update an existing table's properties\n        - **search-tables**: Search for tables using text matching\n\n        ## Usage Tips\n        - Table names must be unique within a database\n        - Use get-table or list-tables operations to check existing tables before creating\n        - Table input should include storage descriptor, columns, and partitioning information\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            database_name: Name of the database\n            table_name: Name of the table\n            catalog_id: ID of the catalog (optional, defaults to account ID)\n            table_input: Table definition\n            search_text: Search text for search operation\n            max_results: Maximum results to return\n            next_token: A continuation string token, if this is a continuation call\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/data_catalog_handler.py",
+    "line": 244
+  },
+  {
+    "name": "manage_aws_glue_sessions",
+    "description": "Manage AWS Glue Interactive Sessions for running Spark and Ray workloads.\n\n        This tool provides operations for creating and managing Glue Interactive Sessions, which\n        enable interactive development and execution of Spark ETL scripts and Ray applications.\n        Interactive sessions provide a responsive environment for data exploration, debugging,\n        and iterative development.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-session, delete-session, and stop-session operations\n        - Appropriate AWS permissions for Glue Interactive Session operations\n\n        ## Operations\n        - **create-session**: Create a new interactive session with specified configuration\n        - **delete-session**: Delete an existing interactive session\n        - **get-session**: Retrieve detailed information about a specific session\n        - **list-sessions**: List all interactive sessions with optional filtering\n        - **stop-session**: Stop a running interactive session\n\n        ## Example\n        ```python\n        # Create a new Spark ETL session\n        {\n            'operation': 'create-session',\n            'session_id': 'my-spark-session',\n            'role': 'arn:aws:iam::123456789012:role/GlueInteractiveSessionRole',\n            'command': {'Name': 'glueetl', 'PythonVersion': '3'},\n            'glue_version': '3.0',\n        }\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            session_id: ID of the session\n            description: Description of the session\n            role: IAM Role ARN\n            command: Session command configuration\n            timeout: Number of minutes before session times out\n            idle_timeout: Number of minutes when idle before session times out\n            default_arguments: Map of key-value pairs for session arguments\n            connections: Connections to use for the session\n            max_capacity: Number of Glue DPUs to allocate\n            number_of_workers: Number of workers to use\n            worker_type: Type of predefined worker\n            security_configuration: Name of the SecurityConfiguration structure\n            glue_version: Glue version to use\n            tags: Map of key-value pairs (tags) for the session\n            request_origin: Origin of the request\n            max_results: Maximum number of results to return\n            next_token: Pagination token\n\n        Returns:\n            CallToolResult with operation status and data\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/interactive_sessions_handler.py",
+    "line": 66
+  },
+  {
+    "name": "manage_aws_glue_statements",
+    "description": "Manage AWS Glue Interactive Session Statements for executing code and retrieving results.\n\n        This tool provides operations for executing code, canceling running statements, and retrieving\n        results within Glue Interactive Sessions. It enables interactive data processing, exploration,\n        and analysis using Spark or Ray in AWS Glue.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for run-statement and cancel-statement operations\n        - The server must be run with the `--allow-sensitive-data-access` flag to receive the submitted Code and the execution Output.Data from get-statement and list-statements. Without it these fields are omitted from the response and named in the response message\n        - Appropriate AWS permissions for Glue Interactive Session Statement operations\n        - A valid session ID is required for all operations\n\n        ## Operations\n        - **run-statement**: Execute code in an interactive session and get a statement ID\n        - **cancel-statement**: Cancel a running statement by ID\n        - **get-statement**: Retrieve detailed information and results of a specific statement (the code and execution output require --allow-sensitive-data-access)\n        - **list-statements**: List all statements in a session (the code and execution output require --allow-sensitive-data-access)\n\n        ## Example\n        ```python\n        # Run a PySpark statement in a session\n        {\n            'operation': 'run-statement',\n            'session_id': 'my-spark-session',\n            'code': \"df = spark.read.csv('s3://my-bucket/data.csv', header=True)\\ndf.show(5)\",\n        }\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            session_id: ID of the session\n            statement_id: ID of the statement\n            code: Code to execute for run-statement operation\n            request_origin: Origin of the request\n            max_results: Maximum number of results to return\n            next_token: Pagination token\n\n        Returns:\n            CallToolResult with operation status and data\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/interactive_sessions_handler.py",
+    "line": 512
+  },
+  {
+    "name": "manage_aws_glue_workflows",
+    "description": "Manage AWS Glue workflows to orchestrate complex ETL activities.\n\n        This tool allows you to create, delete, retrieve, list, and start AWS Glue workflows.\n        Workflows help you design and visualize complex ETL activities as a series of dependent\n        jobs and crawlers, making it easier to manage and monitor your data processing pipelines.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-workflow, delete-workflow, and start-workflow-run operations\n        - Appropriate AWS permissions for Glue workflow operations\n\n        ## Operations\n        - **create-workflow**: Create a new workflow with optional description, default run properties, tags, and max concurrent runs\n        - **delete-workflow**: Delete an existing workflow by name\n        - **get-workflow**: Retrieve detailed information about a specific workflow with optional graph inclusion\n        - **list-workflows**: List all workflows with pagination support\n        - **start-workflow-run**: Start a workflow run with optional run properties\n\n        ## Example\n        ```python\n        # Create a new workflow\n        manage_aws_glue_workflows(\n            operation='create-workflow',\n            workflow_name='my-etl-workflow',\n            workflow_definition={\n                'Description': 'ETL workflow for daily data processing',\n                'DefaultRunProperties': {'ENV': 'production'},\n                'MaxConcurrentRuns': 1,\n            },\n        )\n\n        # Start a workflow run\n        manage_aws_glue_workflows(\n            operation='start-workflow-run',\n            workflow_name='my-etl-workflow',\n            workflow_definition={'run_properties': {'EXECUTION_DATE': '2023-06-19'}},\n        )\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            workflow_name: Name of the workflow\n            workflow_definition: Workflow definition for create-workflow operation\n            max_results: Maximum number of results to return for list-workflows operation\n            next_token: Pagination token for list-workflows operation\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/worklows_handler.py",
+    "line": 62
+  },
+  {
+    "name": "manage_aws_glue_triggers",
+    "description": "Manage AWS Glue triggers to automate workflow and job execution.\n\n        This tool allows you to create, delete, retrieve, list, start, and stop AWS Glue triggers.\n        Triggers define the conditions that automatically start jobs or workflows, enabling\n        scheduled or event-based execution of your ETL processes.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for create-trigger, delete-trigger, start-trigger, and stop-trigger operations\n        - Appropriate AWS permissions for Glue trigger operations\n\n        ## Operations\n        - **create-trigger**: Create a new trigger with specified type (SCHEDULED, CONDITIONAL, ON_DEMAND, EVENT) and actions\n        - **delete-trigger**: Delete an existing trigger by name\n        - **get-trigger**: Retrieve detailed information about a specific trigger\n        - **get-triggers**: List all triggers with pagination support\n        - **start-trigger**: Activate a trigger to begin monitoring for its firing conditions\n        - **stop-trigger**: Deactivate a trigger to pause its monitoring\n\n        ## Trigger Types\n        - **SCHEDULED**: Time-based triggers that run on a cron schedule\n        - **CONDITIONAL**: Event-based triggers that run when specified conditions are met\n        - **ON_DEMAND**: Manually activated triggers\n        - **EVENT**: EventBridge event-based triggers\n\n        ## Example\n        ```python\n        # Create a scheduled trigger\n        manage_aws_glue_triggers(\n            operation='create-trigger',\n            trigger_name='daily-etl-trigger',\n            trigger_definition={\n                'Type': 'SCHEDULED',\n                'Schedule': 'cron(0 12 * * ? *)',  # Run daily at 12:00 UTC\n                'Actions': [{'JobName': 'process-daily-data'}],\n                'Description': 'Trigger for daily ETL job',\n                'StartOnCreation': True,\n            },\n        )\n\n        # Create a conditional trigger\n        manage_aws_glue_triggers(\n            operation='create-trigger',\n            trigger_name='data-arrival-trigger',\n            trigger_definition={\n                'Type': 'CONDITIONAL',\n                'Actions': [{'JobName': 'process-new-data'}],\n                'Predicate': {\n                    'Conditions': [\n                        {\n                            'LogicalOperator': 'EQUALS',\n                            'JobName': 'crawl-new-data',\n                            'State': 'SUCCEEDED',\n                        }\n                    ]\n                },\n                'Description': 'Trigger that runs when data crawling completes',\n            },\n        )\n        ```\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform\n            trigger_name: Name of the trigger\n            trigger_definition: Trigger definition for create-trigger operation\n            max_results: Maximum number of results to return for get-triggers operation\n            next_token: Pagination token for get-triggers operation\n\n        Returns:\n            Union of response types specific to the operation performed\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dataproc",
+    "project": "awslabs.aws-dataprocessing-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/worklows_handler.py",
+    "line": 399
+  },
+  {
+    "name": "get_cloudwatch_logs",
+    "description": "Get logs from CloudWatch for a specific resource.\n\n        This tool retrieves logs from CloudWatch for Kubernetes resources in an EKS cluster,\n        allowing you to analyze application behavior, troubleshoot issues, and monitor system\n        health. It supports filtering by resource type, time range, and content for troubleshooting\n        application errors, investigating security incidents, and analyzing startup configuration issues.\n\n        IMPORTANT: Use this tool instead of 'aws logs get-log-events', 'aws logs filter-log-events',\n        or 'aws logs start-query' commands.\n\n        ## Requirements\n        - The server must be run with the `--allow-sensitive-data-access` flag\n        - The EKS cluster must have CloudWatch logging enabled\n        - The resource must exist in the specified cluster\n\n        ## Response Information\n        The response includes resource details (type, name, cluster), log group information,\n        time range queried, and formatted log entries with timestamps and messages.\n\n        ## Usage Tips\n        - Start with a small time range (15-30 minutes) and expand if needed\n        - Use filter_pattern to narrow down results (e.g., \"ERROR\", \"exception\")\n        - For JSON logs, the tool automatically parses nested structures\n        - Combine with get_k8s_events for comprehensive troubleshooting\n        - Use resource_type=\"cluster\" when querying cluster-level logs to avoid filtering by cluster name twice\n\n        Args:\n            ctx: MCP context\n            resource_type: Resource type (pod, node, container, cluster). When \"cluster\" is specified, logs are not filtered by resource_name.\n            cluster_name: Name of the EKS cluster\n            log_type: Log type (application, host, performance, control-plane, or custom)\n            resource_name: Resource name to search for in log messages. Optional when resource_type is \"cluster\".\n            minutes: Number of minutes to look back\n            start_time: Start time in ISO format (overrides minutes)\n            end_time: End time in ISO format (defaults to now)\n            limit: Maximum number of log entries to return\n            filter_pattern: Additional CloudWatch Logs filter pattern\n            fields: Custom fields to include in the query results\n\n        Returns:\n            CloudWatchLogsResponse with log entries and resource information\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "eks",
+    "project": "awslabs.eks-mcp-server",
+    "version": "0.2.5",
+    "file": "awslabs/eks_mcp_server/cloudwatch_handler.py",
+    "line": 86
+  },
+  {
+    "name": "add_inline_policy",
+    "description": "Add a new inline policy to an IAM role.\n\n        This tool creates a new inline policy with the specified permissions and adds it to an IAM role.\n        Inline policies are embedded within the role and cannot be attached to multiple roles. Commonly used\n        for granting EKS clusters access to AWS services, enabling worker nodes to access resources, and\n        configuring permissions for CloudWatch logging and ECR access.\n\n        IMPORTANT: Use this tool instead of 'aws iam put-role-policy' commands.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag\n        - The role must exist in your AWS account\n        - The policy name must be unique within the role\n        - You cannot modify existing policies with this tool\n\n        ## Permission Format\n        The permissions parameter can be either a single policy statement or a list of statements.\n\n        ### Single Statement Example\n        ```json\n        {\n            \"Effect\": \"Allow\",\n            \"Action\": [\"s3:GetObject\", \"s3:PutObject\"],\n            \"Resource\": \"arn:aws:s3:::example-bucket/*\"\n        }\n        ```\n\n        ## Usage Tips\n        - Follow the principle of least privilege by granting only necessary permissions\n        - Use specific resources rather than \"*\" whenever possible\n        - Consider using conditions to further restrict permissions\n        - Group related permissions into logical policies with descriptive names\n\n        Args:\n            ctx: The MCP context\n            policy_name: Name of the new inline policy to create\n            role_name: Name of the role to add the policy to\n            permissions: Permissions to include in the policy (in JSON format)\n\n        Returns:\n            AddInlinePolicyResponse: Information about the created policy\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "eks",
+    "project": "awslabs.eks-mcp-server",
+    "version": "0.2.5",
+    "file": "awslabs/eks_mcp_server/iam_handler.py",
+    "line": 147
+  },
+  {
+    "name": "get_eks_insights",
+    "description": "Get EKS Insights for cluster configuration and upgrade readiness.\n\n        This tool retrieves Amazon EKS Insights that identify potential issues with\n        your EKS cluster. These insights help identify both cluster configuration issues\n        and upgrade readiness concerns that might affect hybrid nodes functionality.\n\n        Amazon EKS provides two types of insights:\n        - MISCONFIGURATION insights: Identify misconfigurations in your EKS cluster setup\n        - UPGRADE_READINESS insights: Identify issues that could prevent successful cluster upgrades\n\n        When used without an insight_id, it returns a list of all insights.\n        When used with an insight_id, it returns detailed information about\n        that specific insight, including recommendations.\n\n        ## Requirements\n        - The server must be run with the `--allow-sensitive-data-access` flag\n\n        ## Response Information\n        The response includes insight details such as status, description, and\n        recommendations for addressing identified issues.\n\n        ## Usage Tips\n        - Review MISCONFIGURATION insights to identify cluster misconfigurations\n        - Check UPGRADE_READINESS insights before upgrading your cluster\n        - Pay special attention to insights with FAILING status\n        - Focus on insights related to node and network configuration for hybrid nodes\n\n        Args:\n            ctx: MCP context\n            cluster_name: Name of the EKS cluster\n            insight_id: Optional ID of a specific insight to get detailed information for\n            category: Optional category to filter insights by (e.g., \"MISCONFIGURATION\" or \"UPGRADE_READINESS\")\n            next_token: Optional token for pagination to get the next set of results\n\n        Returns:\n            EksInsightsResponse with insights information\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "eks",
+    "project": "awslabs.eks-mcp-server",
+    "version": "0.2.5",
+    "file": "awslabs/eks_mcp_server/insights_handler.py",
+    "line": 60
+  },
+  {
+    "name": "manage_k8s_resource",
+    "description": "Manage a single Kubernetes resource with various operations.\n\n        This tool provides complete CRUD (Create, Read, Update, Delete) operations\n        for Kubernetes resources in an EKS cluster. It supports all resource types\n        and allows for precise control over individual resources, enabling you to create\n        custom resources, update specific fields, read detailed information, and delete\n        resources that are no longer needed.\n\n        IMPORTANT: Use this tool instead of 'kubectl create', 'kubectl edit', 'kubectl patch',\n        'kubectl delete', or 'kubectl get' commands.\n\n        ## Requirements\n        - The server must be run with the `--allow-write` flag for mutating operations\n        - The server must be run with the `--allow-sensitive-data-access` flag for Secret resources\n        - The EKS cluster must exist and be accessible\n\n        ## Operations\n        - **create**: Create a new resource with the provided definition\n        - **replace**: Replace an existing resource with a new definition\n        - **patch**: Update specific fields of an existing resource\n        - **delete**: Remove an existing resource\n        - **read**: Get details of an existing resource\n\n        ## Usage Tips\n        - Use list_api_versions to find available API versions\n        - For namespaced resources, always provide the namespace\n        - When creating resources, ensure the name in the body matches the name parameter\n        - For patch operations, only include the fields you want to update\n\n        Args:\n            ctx: MCP context\n            operation: Operation to perform (create, replace, patch, delete, read)\n            cluster_name: Name of the EKS cluster\n            kind: Kind of the Kubernetes resource (e.g., 'Pod', 'Service')\n            api_version: API version of the Kubernetes resource (e.g., 'v1', 'apps/v1')\n            name: Name of the Kubernetes resource\n            namespace: Namespace of the Kubernetes resource (optional)\n            body: Resource definition\n\n        Returns:\n            KubernetesResourceResponse with operation result\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "eks",
+    "project": "awslabs.eks-mcp-server",
+    "version": "0.2.5",
+    "file": "awslabs/eks_mcp_server/k8s_handler.py",
+    "line": 384
+  },
+  {
+    "name": "dynamodb_data_model_schema_validator",
+    "description": "Validates a schema.json file - the structured JSON representation of your DynamoDB data model.\n\n    This tool validates that your schema.json file is properly formatted and contains all required fields\n    for use with the repository generation tool and other automation tools. It provides detailed error\n    messages with suggestions for fixing any issues found.\n\n    Optionally, if usage_data_path is provided, it will also validate the usage_data.json file against\n    the schema to ensure consistency.\n\n    The validation checks:\n    - Required sections (table_config, entities) exist\n    - All required fields are present\n    - Field types are valid (string, integer, decimal, boolean, array, object, uuid)\n    - Enum values are correct (operation types, return types, etc.)\n    - Pattern IDs are unique across all entities\n    - GSI names match between gsi_list and gsi_mappings\n    - Fields referenced in templates exist in entity fields\n    - Range conditions are valid and have correct parameter counts\n    - Access patterns have valid operations and return types\n    - Usage data validation (if usage_data_path provided)\n\n    Security:\n    - Schema files must be within the current working directory or subdirectories\n    - Path traversal attempts (e.g., ../../../../etc/passwd) are blocked\n\n    Args:\n        schema_path: Absolute path to the schema.json file to validate\n        usage_data_path: Optional absolute path to the usage_data.json file to validate\n\n    Returns:\n        Validation result with either success message or detailed error messages with suggestions\n\n    Example Usage:\n        dynamodb_data_model_schema_validator(\"/path/to/schema.json\")\n        dynamodb_data_model_schema_validator(\"/path/to/schema.json\", \"/path/to/usage_data.json\")\n\n    Example Success Output:\n        \"✅ Schema validation passed!\"\n        or\n        \"✅ Schema validation passed!\n         ✅ Usage data validation passed!\"\n\n    Example Error Output:\n        \"❌ Schema validation failed:\n          • entities.User.fields[0].type: Invalid type value 'strng'\n            💡 Did you mean 'string'? Valid options: string, integer, decimal, boolean, array, object, uuid\"\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dynamodb",
+    "project": "awslabs.dynamodb-mcp-server",
+    "version": "2.1.11",
+    "file": "awslabs/dynamodb_mcp_server/server.py",
+    "line": 241
+  },
+  {
+    "name": "dynamodb_data_model_validation",
+    "description": "Validates and tests DynamoDB data models against DynamoDB Local.\n\n    Use this tool to validate, test, and verify your DynamoDB data model after completing the design phase.\n    This tool automatically checks that all access patterns work correctly by executing them against a local\n    DynamoDB instance.\n\n    WHEN TO USE:\n    - After completing data model design with dynamodb_data_modeling tool\n    - When user asks to \"validate\", \"test\", \"check\", or \"verify\" their DynamoDB data model\n    - To ensure all access patterns execute correctly before deploying to production\n\n    WHAT IT DOES:\n    1. If dynamodb_data_model.json doesn't exist:\n       - Returns complete JSON generation guide from json_generation_guide.md\n       - Follow the guide to create the JSON file with tables, items, and access_patterns\n       - Call this tool again after creating the JSON to validate\n\n    2. If dynamodb_data_model.json exists:\n       - Validates the JSON structure (checks for required keys: tables, items, access_patterns)\n       - Sets up DynamoDB Local environment (Docker/Podman/Finch/nerdctl or Java fallback)\n       - Cleans up existing tables from previous validation runs\n       - Creates tables and inserts test data from your model specification\n       - Tests all defined access patterns by executing their AWS CLI implementations\n       - Saves detailed validation results to dynamodb_model_validation.json\n       - Transforms results to markdown format for comprehensive review\n\n    WHAT TO DO ON SUCCESSFUL COMPLETION:\n    After validation completes, you MUST present the user with TWO options:\n    1. Deploy to AWS: Call `generate_resources` tool with resource_type='cdk' to create a CDK app for provisioning tables\n    2. Generate Python code: Call `dynamodb_data_model_schema_converter` to convert the model to schema.json, then generate code\n\n    The user can choose one or both options. If they choose CDK first, you can still generate Python code afterward.\n\n    Args:\n        workspace_dir: Absolute path of the workspace directory\n\n    Returns:\n        JSON generation guide (if file missing) or validation results with transformation prompt (if file exists)\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dynamodb",
+    "project": "awslabs.dynamodb-mcp-server",
+    "version": "2.1.11",
+    "file": "awslabs/dynamodb_mcp_server/server.py",
+    "line": 549
+  },
+  {
+    "name": "compute_performances_and_costs",
+    "description": "Calculate DynamoDB capacity units and monthly costs from access patterns.\n\n    Call after completing data model design. Extracts patterns from Access Pattern Mapping\n    table and tables from Table Designs section in dynamodb_data_model.md.\n\n    Args:\n        access_pattern_list: Access patterns with fields:\n            - operation: GetItem|Query|Scan|PutItem|UpdateItem|DeleteItem|BatchGetItem|BatchWriteItem|TransactGetItems|TransactWriteItems\n            - pattern, description, table, rps (>0), item_size_bytes (1-409600)\n            - item_count: required for Query/Scan/Batch/Transact operations (>0)\n            - strongly_consistent: optional for GetItem/Query/Scan/BatchGetItem (default: false)\n            - gsi: optional for Query/Scan (target index name)\n            - gsi_list: optional for write operations (affected index names)\n        table_list: Tables with name, item_count (>0), item_size_bytes (1-409600), gsi_list (each GSI needs name, item_count, item_size_bytes)\n        workspace_dir: Absolute path to the folder containing dynamodb_data_model.md - report will be appended\n\n    Returns:\n        {'status': 'success', 'message': <success_message>} or {'status': 'error', 'message': <error_reason>}\n\n    Example:\n        {\n          \"access_pattern_list\": [\n            {\n              \"operation\": \"GetItem\",\n              \"pattern\": \"get-user\",\n              \"description\": \"Get user by ID\",\n              \"table\": \"users\",\n              \"rps\": 100,\n              \"item_size_bytes\": 2000\n            },\n            {\n              \"operation\": \"Query\",\n              \"pattern\": \"query-by-email\",\n              \"description\": \"Query user by email\",\n              \"table\": \"users\",\n              \"rps\": 50,\n              \"item_size_bytes\": 1500,\n              \"item_count\": 1,\n              \"gsi\": \"email-index\"\n            },\n            {\n              \"operation\": \"PutItem\",\n              \"pattern\": \"put-user\",\n              \"description\": \"Create user\",\n              \"table\": \"users\",\n              \"rps\": 20,\n              \"item_size_bytes\": 2000,\n              \"gsi_list\": [\"email-index\", \"status-index\"]\n            },\n            {\n              \"operation\": \"Query\",\n              \"pattern\": \"query-orders\",\n              \"description\": \"Query user orders\",\n              \"table\": \"orders\",\n              \"rps\": 50,\n              \"item_size_bytes\": 800,\n              \"item_count\": 10\n            }\n          ],\n          \"table_list\": [\n            {\n              \"name\": \"users\",\n              \"item_size_bytes\": 2500,\n              \"item_count\": 10000,\n              \"gsi_list\": [\n                {\"name\": \"email-index\", \"item_size_bytes\": 1500, \"item_count\": 10000},\n                {\"name\": \"status-index\", \"item_size_bytes\": 500, \"item_count\": 10000}\n              ]\n            },\n            {\n              \"name\": \"orders\",\n              \"item_size_bytes\": 1024,\n              \"item_count\": 50000\n            }\n          ],\n          \"workspace_dir\": \"/absolute/path/to/workspace\"\n        }\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dynamodb",
+    "project": "awslabs.dynamodb-mcp-server",
+    "version": "2.1.11",
+    "file": "awslabs/dynamodb_mcp_server/server.py",
+    "line": 654
+  },
+  {
+    "name": "generate_resources",
+    "description": "Generates resources from a DynamoDB data model JSON file (dynamodb_data_model.json).\n\n    This tool generates various resources based on the provided `dynamodb_data_model.json` file.\n    Currently supports generating a CDK app for deploying DynamoDB tables.\n\n    Supported resource types:\n    - cdk: CDK app for deploying DynamoDB tables.\n           Generates a CDK app that provisions DynamoDB tables and GSIs as defined in `dynamodb_data_model.json`.\n\n    WHEN TO USE:\n    - After completing data model validation with `dynamodb_data_model_validation` tool\n    - When user asks to \"deploy\", \"create CDK app\", \"generate CDK\", or \"provision infrastructure\"\n    - When user wants to deploy their DynamoDB tables and GSIs to AWS using a CDK app\n\n    WHEN NOT TO USE:\n    - Before completing data model validation with `dynamodb_data_model_validation` tool\n    - Before having created the `dynamodb_data_model.json` file\n    - When user only wants to generate Python code without deploying infrastructure\n\n    WHAT TO DO ON SUCCESSFUL COMPLETION:\n    After CDK generation completes, you MUST ask the user if they want to:\n    1. Deploy the CDK app now (provide deployment instructions)\n    2. Generate Python data access layer code to interact with the tables (call `dynamodb_data_model_schema_converter` then `generate_data_access_layer`)\n\n    Args:\n        dynamodb_data_model_json_file: Absolute path to the `dynamodb_data_model.json` file\n        resource_type: Type of resource to generate, possible values: cdk\n\n    Returns:\n        Success message with the destination path, or error message if generation fails\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dynamodb",
+    "project": "awslabs.dynamodb-mcp-server",
+    "version": "2.1.11",
+    "file": "awslabs/dynamodb_mcp_server/server.py",
+    "line": 758
+  },
+  {
+    "name": "get_recommended_metric_alarms",
+    "description": "Gets recommended alarms for a CloudWatch metric.\n\n        This tool retrieves alarm recommendations for a specific CloudWatch metric\n        identified by its namespace, metric name, and dimensions. The recommendations\n        are filtered to match the provided dimensions.\n\n        Usage: Use this tool to get recommended alarm configurations for CloudWatch metrics,\n        including thresholds, evaluation periods, and other alarm settings.\n\n        Args:\n            ctx: The MCP context object for error handling and logging.\n            namespace: The metric namespace (e.g., \"AWS/EC2\", \"AWS/Lambda\")\n            metric_name: The name of the metric (e.g., \"CPUUtilization\", \"Duration\")\n            dimensions: List of dimensions with name and value pairs\n            region: AWS region to query. Defaults to AWS_REGION environment variable or us-east-1 if not set.\n            profile_name: AWS CLI Profile Name to use for AWS access. Falls back to AWS_PROFILE environment variable if not specified, or uses default AWS credential chain.\n            statistic: The statistic to use for alarm recommendations. Must match the metric's data type:\n                - Aggregate count metrics (RequestCount, Errors, Faults, Throttles, CacheHits, Connections, EventsProcessed): Use 'Sum'\n                - Event occurrence metrics (Invocations, CacheMisses): Use 'SampleCount'\n                - Utilization metrics (CPUUtilization, MemoryUtilization, DiskUtilization, NetworkUtilization): Use 'Average'\n                - Latency/Time metrics (Duration, Latency, ResponseTime, ProcessingTime, Delay, ExecutionTime, WaitTime): Use 'Average'\n                - Size metrics (PayloadSize, MessageSize, RequestSize, BodySize): Use 'Average'\n                If uncertain about the correct statistic for a custom metric, ask the user\n                to confirm the metric type before generating recommendations. Using the wrong statistic\n                (e.g., 'Average' on Invocations) will produce ineffective alarm thresholds\n\n        Returns:\n            AlarmRecommendationResult: A result containing alarm recommendations and optional message.\n                                     Empty recommendations list if no recommendations are found.\n\n        Example:\n            recommendations = await get_recommended_metric_alarms(\n                ctx,\n                namespace=\"AWS/EC2\",\n                metric_name=\"StatusCheckFailed_Instance\",\n                dimensions=[\n                    Dimension(name=\"InstanceId\", value=\"i-1234567890abcdef0\")\n                ]\n            )\n            for alarm in recommendations:\n                print(f\"Alarm: {alarm.alarmDescription}\")\n                print(f\"Threshold: {alarm.threshold.staticValue}\")\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "cloudwatch",
+    "project": "awslabs.cloudwatch-mcp-server",
+    "version": "0.3.2",
+    "file": "awslabs/cloudwatch_mcp_server/cloudwatch_metrics/tools.py",
+    "line": 799
+  },
+  {
+    "name": "analyze_metric",
+    "description": "Analyzes CloudWatch metric data to determine seasonality, trend, data density and statistical properties.\n\n        This tool provides RAW DATA ONLY about historical metric data and performs analysis including:\n        - Seasonality detection\n        - Trend analysis\n        - Data density and publishing period\n        - Advanced statistical measures (min/max/median, std dev, noise)\n\n        Usage: Use this tool to get objective metric analysis data.\n\n        Args:\n            ctx: The MCP context object for error handling and logging.\n            namespace: The metric namespace (e.g., \"AWS/EC2\", \"AWS/Lambda\")\n            metric_name: The name of the metric (e.g., \"CPUUtilization\", \"Duration\")\n            dimensions: List of dimensions with name and value pairs\n            region: AWS region to query. Defaults to AWS_REGION environment variable or us-east-1 if not set.\n            profile_name: AWS CLI Profile Name to use for AWS access. Falls back to AWS_PROFILE environment variable if not specified, or uses default AWS credential chain.\n            statistic: The statistic to use for metric analysis. For guidance on choosing the correct statistic, refer to the get_recommended_metric_alarms tool.\n\n        Returns:\n            Dict[str, Any]: Analysis results including:\n                - message: Status message indicating success or reason for empty result\n                - seasonality_seconds: Detected seasonality period in seconds\n                - trend: Trend direction (INCREASING, DECREASING, or NONE)\n                - statistics: Statistical measures (std_deviation, variance, etc.)\n                - data_quality: Data density and publishing period information\n\n        Example:\n            analysis = await analyze_metric(\n                ctx,\n                namespace=\"AWS/EC2\",\n                metric_name=\"CPUUtilization\",\n                dimensions=[\n                    Dimension(name=\"InstanceId\", value=\"i-1234567890abcdef0\")\n                ]\n            )\n            print(f\"Status: {analysis['message']}\")\n            print(f\"Seasonality: {analysis['seasonality_seconds']} seconds\")\n            print(f\"Trend: {analysis['trend']}\")\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "cloudwatch",
+    "project": "awslabs.cloudwatch-mcp-server",
+    "version": "0.3.2",
+    "file": "awslabs/cloudwatch_mcp_server/cloudwatch_metrics/tools.py",
+    "line": 1308
+  },
+  {
+    "name": "validate_ecs_express_mode_prerequisites",
+    "description": "\n        Validates prerequisites for ECS Express Mode deployment.\n\n        This tool checks that all required resources exist and are properly configured\n        before deploying an ECS Express Gateway Service.\n\n        ## Validation Checks:\n        1. Task Execution Role exists (checks default 'ecsTaskExecutionRole' if not provided)\n        2. Infrastructure Role exists (checks default 'ecsInfrastructureRoleForExpressServices'\n           if not provided)\n        3. Docker image exists in the specified ECR repository\n\n        ## Parameters:\n        - Required: image_uri (Full ECR image URI including tag)\n        - Optional: execution_role_arn (ARN of task execution role,\n          defaults to 'ecsTaskExecutionRole')\n        - Optional: infrastructure_role_arn (ARN of infrastructure role,\n          defaults to 'ecsInfrastructureRoleForExpressServices')\n\n        ## Required IAM Roles:\n\n        ### Task Execution Role:\n        - Allows ECS tasks to pull images and write logs\n        - Must have trust policy for ecs-tasks.amazonaws.com\n        - Should have AmazonECSTaskExecutionRolePolicy attached\n\n        ### Infrastructure Role:\n        - Allows ECS to provision infrastructure\n        - Must have trust policy for ecs.amazonaws.com\n        - Should have AmazonECSInfrastructureRoleforExpressGatewayServices attached\n\n        ## Returns:\n        Dictionary containing:\n        - valid: Boolean indicating if all prerequisites are met\n        - errors: List of error messages if validation fails\n        - warnings: List of warning messages\n        - details: Detailed validation results for each check\n\n        ## Usage Examples:\n        ```\n        # Validate with default role names\n        validate_ecs_express_mode_prerequisites(\n            image_uri=\"123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app:1700000000\"\n        )\n\n        # Validate with custom role ARNs\n        validate_ecs_express_mode_prerequisites(\n            image_uri=\"123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app:1700000000\",\n            execution_role_arn=\"arn:aws:iam::123456789012:role/custom-execution-role\",\n            infrastructure_role_arn=\"arn:aws:iam::123456789012:role/custom-infra-role\"\n        )\n        ```\n\n        Returns when successful:\n        ```\n        {\n          \"valid\": true,\n          \"errors\": [],\n          \"warnings\": [],\n          \"details\": {\n            \"execution_role\": {\n              \"status\": \"valid\",\n              \"arn\": \"arn:aws:iam::123456789012:role/ecsTaskExecutionRole\",\n              \"name\": \"ecsTaskExecutionRole\",\n              \"message\": \"Task Execution Role is valid\"\n            },\n            \"infrastructure_role\": {\n              \"status\": \"valid\",\n              \"arn\": \"arn:aws:iam::123456789012:role/ecsInfrastructureRoleForExpressServices\",\n              \"name\": \"ecsInfrastructureRoleForExpressServices\",\n              \"message\": \"Infrastructure Role is valid\"\n            },\n            \"image\": {\n              \"status\": \"exists\",\n              \"uri\": \"123456789012.dkr.ecr.us-west-2.amazonaws.com/my-app:1700000000\",\n              \"repository\": \"my-app\",\n              \"tag\": \"1700000000\",\n              \"message\": \"Image found in ECR\"\n            }\n          }\n        }\n        ```\n\n        Returns when validation fails:\n        ```\n        {\n          \"valid\": false,\n          \"errors\": [\n            \"Infrastructure Role not found: \"\n            \"arn:aws:iam::123456789012:role/ecsInfrastructureRoleForExpressServices\"\n          ],\n          \"warnings\": [],\n          \"details\": {\n            \"execution_role\": {\"status\": \"valid\", ...},\n            \"infrastructure_role\": {\"status\": \"not_found\", ...},\n            \"image\": {\"status\": \"exists\", ...}\n          }\n        }\n        ```\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "ecs",
+    "project": "awslabs.ecs-mcp-server",
+    "version": "0.1.39",
+    "file": "awslabs/ecs_mcp_server/modules/express.py",
+    "line": 115
+  },
+  {
+    "name": "delete_app",
+    "description": "\n        Deletes a complete Express Mode deployment including service and ECR infrastructure.\n\n        This tool performs complete cleanup of an Express Mode deployment:\n        1. Deletes the Express Gateway Service\n        2. Deletes the ECR CloudFormation stack (ECR repository + IAM role)\n\n        ## Parameters:\n        - Required: service_arn (ARN of Express Gateway Service)\n        - Required: app_name (Application name used during deployment)\n\n        ## What Gets Deleted:\n        - Express Gateway Service and all provisioned infrastructure\n          (ALB, target groups, security groups)\n        - CloudFormation stack for ECR resources, including ECR repo and container images\n\n        ## Returns:\n        Dictionary containing:\n        - service_deletion: Status and details of service deletion\n        - ecr_deletion: Status and details of ECR stack deletion\n        - summary: Overall deletion summary with list of deleted resources\n        - errors: List of any errors encountered\n\n        ## Usage Examples:\n        ```\n        # Delete complete deployment\n        delete_app(\n            service_arn=\"arn:aws:ecs:us-west-2:123456789012:express-service/my-api\",\n            app_name=\"my-app\"\n        )\n        ```\n\n        Returns on success:\n        ```\n        {\n          \"service_deletion\": {\n            \"status\": \"deleted\",\n            \"service_arn\": \"arn:aws:ecs:us-west-2:123456789012:express-service/my-api\",\n            \"message\": \"Express Gateway Service deleted successfully\"\n          },\n          \"ecr_deletion\": {\n            \"status\": \"deleted\",\n            \"stack_name\": \"my-app-ecr-infrastructure\",\n            \"message\": \"ECR stack deleted successfully\",\n            \"deleted_resources\": [\n              \"ECR repository: my-app-repo\",\n              \"IAM role: my-app-ecr-push-pull-role\"\n            ]\n          },\n          \"summary\": {\n            \"status\": \"success\",\n            \"message\": \"Successfully deleted Express Mode deployment for my-app\",\n            \"deleted_resources\": [\n              \"Express Gateway Service: arn:aws:ecs:...\",\n              \"ECR repository: my-app-repo\",\n              \"IAM role: my-app-ecr-push-pull-role\"\n            ]\n          },\n          \"errors\": []\n        }\n        ```\n\n        ## Important Notes:\n        - This operation requires WRITE permission (ALLOW_WRITE=true)\n        - Deletion is irreversible - all container images will be deleted\n        - Service deletion may take a few minutes as infrastructure is deprovisioned\n        - If errors occur, partial deletion is possible (check summary for details)\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "ecs",
+    "project": "awslabs.ecs-mcp-server",
+    "version": "0.1.39",
+    "file": "awslabs/ecs_mcp_server/modules/express.py",
+    "line": 244
+  },
+  {
+    "name": "describe-cache-engine-versions",
+    "description": "Returns a list of the available cache engines and their versions.\n\n    Parameters:\n        engine (Optional[str]): The cache engine to return. Valid values: memcached | redis | valkey\n        engine_version (Optional[str]): The cache engine version to return.\n            Example: memcached 1.4.14, redis 6.x, valkey 8.0\n        cache_parameter_group_family (Optional[str]): The name of a specific cache parameter group family.\n            Valid values are: memcached1.4 | memcached1.5 | memcached1.6 | redis2.6 | redis2.8 |\n            redis3.2 | redis4.0 | redis5.0 | redis6.x | redis7.x | valkey7.x | valkey8.x\n        max_records (Optional[int]): The maximum number of records to include in the response.\n            If more records exist than the specified MaxRecords value, a marker is included\n            in the response so that the remaining results can be retrieved.\n        marker (Optional[str]): An optional marker returned from a previous request. Use this marker\n            for pagination of results from this operation. If this parameter is specified,\n            the response includes only records beyond the marker, up to the value specified\n            by MaxRecords.\n        default_only (Optional[bool]): If true, specifies that only the default version of the specified engine\n            or engine and major version combination is to be returned.\n\n    Returns:\n        Dict containing information about the cache engine versions, including:\n        - CacheEngineVersions: List of cache engine versions\n        - Marker: Pagination marker for next set of results\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "elasticache",
+    "project": "awslabs.elasticache-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/elasticache_mcp_server/tools/misc/describe_cache_engine_versions.py",
+    "line": 26
+  },
+  {
+    "name": "describe-events",
+    "description": "Returns events related to clusters, cache security groups, and parameter groups.\n\n    Parameters:\n        source_type (Optional[str]): The event source to retrieve events for. If not specified, all\n            events are returned. Valid values: cache-cluster | cache-parameter-group |\n            cache-security-group | cache-subnet-group | replication-group | user | user-group\n        source_identifier (Optional[str]): The identifier of the event source for which events are\n            returned. For example, if source_type is cache-cluster, you can specify a cluster\n            identifier to see all events for only that cluster.\n        start_time (Optional[datetime]): The beginning of the time interval to retrieve events for,\n            specified in ISO 8601 format.\n        end_time (Optional[datetime]): The end of the time interval to retrieve events for,\n            specified in ISO 8601 format.\n        duration (Optional[int]): The number of minutes worth of events to retrieve.\n        max_records (Optional[int]): The maximum number of records to include in the response.\n            If more records exist than the specified MaxRecords value, a marker is included\n            in the response so that the remaining results can be retrieved.\n        marker (Optional[str]): An optional marker returned from a previous request. Use this marker\n            for pagination of results from this operation. If this parameter is specified,\n            the response includes only records beyond the marker, up to the value specified\n            by MaxRecords.\n\n    Returns:\n        Dict containing information about the events, including:\n        - Events: List of events\n        - Marker: Pagination marker for next set of results\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "elasticache",
+    "project": "awslabs.elasticache-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/elasticache_mcp_server/tools/misc/describe_events.py",
+    "line": 27
+  },
+  {
+    "name": "create-serverless-cache",
+    "description": "Create a new Amazon ElastiCache serverless cache.\n\n    This tool creates a new serverless cache with specified configuration including:\n    - Serverless cache name and capacity\n    - Optional VPC and security settings\n    - Optional encryption settings\n    - Optional snapshot restoration and backup settings\n    - Optional usage limits and user groups\n    - Optional tags\n\n    Parameters:\n        serverless_cache_name (str): Name of the serverless cache.\n        engine (str): Cache engine type.\n        description (Optional[str]): Description for the cache.\n        kms_key_id (Optional[str]): KMS key ID for encryption.\n        major_engine_version (Optional[str]): Major engine version.\n        snapshot_arns_to_restore (Optional[List[str]]): List of snapshot ARNs to restore from.\n        subnet_ids (Optional[List[str]]): List of subnet IDs for VPC configuration.\n        tags (Optional[Union[str, List[Dict[str, Optional[str]]], Dict[str, Optional[str]]]]): Tags to apply to the cache.\n            Tag requirements:\n            - Key: (string) Required. The key for the tag. Must not be empty.\n            - Value: (string) Optional. The tag's value. May be null.\n\n            Supports three formats:\n            1. Shorthand syntax: \"Key=value,Key2=value2\" or \"Key=,Key2=\" for null values\n            2. Dictionary: {\"key\": \"value\", \"key2\": null}\n            3. JSON array: [{\"Key\": \"string\", \"Value\": \"string\"}, {\"Key\": \"string2\", \"Value\": null}]\n\n            Can be None if no tags are needed.\n        security_group_ids (Optional[List[str]]): List of security group IDs.\n        cache_usage_limits (Optional[CacheUsageLimits]): Usage limits for the cache. Structure:\n            {\n                \"DataStorage\": {\n                    \"Maximum\": int,  # Maximum storage in GB\n                    \"Minimum\": int,  # Minimum storage in GB\n                    \"Unit\": \"GB\"     # Storage unit (currently only GB is supported)\n                },\n                \"ECPUPerSecond\": {\n                    \"Maximum\": int,  # Maximum ECPU per second\n                    \"Minimum\": int   # Minimum ECPU per second\n                }\n            }\n        user_group_id (Optional[str]): ID of the user group to associate with the cache.\n        snapshot_retention_limit (Optional[int]): Number of days for which ElastiCache retains automatic snapshots.\n        daily_snapshot_time (Optional[str]): Time range (in UTC) when daily snapshots are taken (e.g., '04:00-05:00').\n        connection_type (Optional[str]): 'vpc' (default) or 'public'. For 'public', pass engine='valkey',\n            major_engine_version='9' or later, and user_group_id; omit subnet_ids and security_group_ids.\n\n    Returns:\n        Dict containing information about the created serverless cache.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "elasticache",
+    "project": "awslabs.elasticache-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/elasticache_mcp_server/tools/serverless/create.py",
+    "line": 27
+  },
+  {
+    "name": "read_documentation",
+    "description": "Fetch and convert an AWS documentation page to markdown format.\n\n    ## Usage\n\n    This tool retrieves the content of an AWS documentation page and converts it to markdown format.\n    For long documents, you can make multiple calls with different start_index values to retrieve\n    the entire content in chunks.\n\n    ## URL Requirements\n\n    - Must be from the docs.aws.amazon.com domain\n    - Must end with .html or .md\n\n    ## Example URLs\n\n    - https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html\n    - https://docs.aws.amazon.com/lambda/latest/dg/lambda-invocation.html\n\n    ## Output Format\n\n    The output is formatted as markdown text with:\n    - Preserved headings and structure\n    - Code blocks for examples\n    - Lists and tables converted to markdown format\n    - Links to other pages kept as published, often relative (e.g. `invocation-sync.md`);\n      resolve a relative link against the page URL before reading it\n\n    ## Large Tables\n\n    Tables with more than 20 rows are automatically truncated to show only the header and 5 sample rows,\n    along with a hint to use the `search_table` tool. Use `search_table` to filter and retrieve specific\n    rows from large tables (e.g., service quotas, IAM actions).\n\n    ## Handling Long Documents\n\n    If the response indicates the document was truncated, you have several options:\n\n    1. **Continue Reading**: Make another call with start_index set to the end of the previous response\n    2. **Stop Early**: For very long documents (>30,000 characters), if you've already found the specific information needed, you can stop reading\n\n    Args:\n        ctx: MCP context for logging and error handling\n        url: URL of the AWS documentation page to read\n        max_length: Maximum number of characters to return\n        start_index: On return output starting at this character index\n\n    Returns:\n        Markdown content of the AWS documentation\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "awsdocs",
+    "project": "awslabs.aws-documentation-mcp-server",
+    "version": "1.2.8",
+    "file": "awslabs/aws_documentation_mcp_server/server_aws.py",
+    "line": 143
+  },
+  {
+    "name": "recommend",
+    "description": "Get content recommendations for an AWS documentation page.\n\n    ## Usage\n\n    This tool provides recommendations for related AWS documentation pages based on a given URL.\n    Use it to discover additional relevant content that might not appear in search results.\n\n    ## Recommendation Types\n\n    The recommendations include three categories:\n\n    1. **New**: Recently added pages within the same AWS service - useful for finding newly released features\n    2. **Similar**: Pages covering similar topics to the current page\n    3. **Journey**: Pages commonly viewed next by other users\n\n    ## When to Use\n\n    - After reading a documentation page to find related content\n    - When exploring a new AWS service to discover important pages\n    - To find alternative explanations of complex concepts\n    - To find newly released information by using a service's welcome page URL and checking the **New** recommendations\n\n    ## Finding New Features\n\n    To find newly released information about a service:\n    1. Find any page belong to that service, typically you can try the welcome page\n    2. Call this tool with that URL\n    3. Look specifically at the **New** recommendation type in the results\n\n    ## URL Requirements\n\n    - Must be from the docs.aws.amazon.com domain\n    - A .md page URL, such as a link followed from read_documentation output, is looked up as its .html page\n\n    ## Result Interpretation\n\n    Each recommendation includes:\n    - url: The documentation page URL\n    - title: The page title\n    - context: A brief description (if available)\n\n    Args:\n        ctx: MCP context for logging and error handling\n        url: URL of the AWS documentation page to get recommendations for\n\n    Returns:\n        List of recommended pages with URLs, titles, and context\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "awsdocs",
+    "project": "awslabs.aws-documentation-mcp-server",
+    "version": "1.2.8",
+    "file": "awslabs/aws_documentation_mcp_server/server_aws.py",
+    "line": 646
+  },
+  {
+    "name": "sam_build",
+    "description": "Builds a serverless application using AWS SAM (Serverless Application Model) CLI.\n\n        Requirements:\n        - AWS SAM CLI MUST be installed and configured in your environment\n        - An application MUST already be initialized with 'sam_init' tool to create sam project structure.\n\n        This command compiles your Lambda function and layer code, creates deployment artifacts, and prepares your application for deployment and local testing.\n        It creates a .aws-sam directory that structures your application in a format and location that sam local and sam deploy require. For Zip\n        functions, a .zip file archive is created, which contains your application code and its dependencies. For Image functions, a container image is created,\n        which includes the base operating system, runtime, and extensions, in addition to your application code and its dependencies.\n\n        By default, the functions and layers are built in parallel for faster builds.\n\n        Usage tips:\n        - Don't edit any code under the .aws-sam/build directory. Instead, update your original source code in\n        your project folder and run sam build to update the .aws-sam/build directory.\n        - When you modify your original files, run sam build to update the .aws-sam/build directory.\n        - You may want the AWS SAM CLI to reference your project's original root directory\n        instead of the .aws-sam directory, such as when developing and testing with sam local. Delete the .aws-sam directory\n        or the AWS SAM template in the .aws-sam directory to have the AWS SAM CLI recognize your original project directory as\n        the root project directory. When ready, run sam build again to create the .aws-sam directory.\n        - When you run sam build, the .aws-sam/build directory gets overwritten each time.\n        The .aws-sam directory does not. If you want to store files, such as logs, store them in .aws-sam to\n        prevent them from being overwritten.\n\n        Returns:\n            Dict: SAM init command output\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "serverless",
+    "project": "awslabs.aws-serverless-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_serverless_mcp_server/tools/sam/sam_build.py",
+    "line": 31
+  },
+  {
+    "name": "describe_schema",
+    "description": "Retrieve the schema definition for the specified schema version.\n\n        REQUIREMENTS:\n        - You MUST use this tool to get complete schema definitions before implementing handlers\n        - You MUST use this tool when implementing Lambda functions that consume events from EventBridge\n        - You MUST use the returned schema structure for type-safe event handling\n        - You SHOULD use the latest schema version unless specifically required otherwise\n        - You MUST validate all required fields defined in the schema\n\n        USE CASES:\n\n        1. Lambda Function Handlers with EventBridge:\n        You MUST:\n        - CRITICAL: Required for Lambda functions consuming events from EventBridge\n        - Implement handlers using the exact event structure\n        - Validate all required fields defined in schema\n        - Handle optional fields appropriately\n        - Ensure type safety for EventBridge-sourced events\n\n        You SHOULD:\n        - Generate strongly typed code based on schema\n        - Implement error handling for missing fields\n        - Document any assumptions about structure\n\n        2. EventBridge Rules:\n        You MUST:\n        - Create patterns that exactly match schema\n        - Use correct field names and value types\n        - Include all required fields in patterns\n\n        You SHOULD:\n        - Test patterns against sample events\n        - Document pattern matching logic\n        - Consider schema versions in design\n\n        The schema content provides complete event structure with all fields and types, ensuring correct event handling.\n        ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "serverless",
+    "project": "awslabs.aws-serverless-mcp-server",
+    "version": "0.2.4",
+    "file": "awslabs/aws_serverless_mcp_server/tools/schemas/describe_schema.py",
+    "line": 32
+  },
+  {
+    "name": "import_parquet_to_table",
+    "description": "Import data from a Parquet file into an existing S3 table.\n\n    This tool reads data from a Parquet file stored in S3 and imports it into an existing S3 table.\n    The table must already exist. The Parquet file schema must be compatible with the table's schema.\n    The tool will validate the schema before attempting to import the data.\n    If preserve_case is True, the column names will not be converted to snake_case. Otherwise, the column names will be converted to snake_case.\n\n    Returns error dictionary with status and error message if:\n        - URL is not a valid S3 URL\n        - File is not a Parquet file\n        - File cannot be accessed\n        - Table does not exist\n        - Parquet schema is incompatible with existing table schema\n        - Any other error occurs\n\n    Returns success dictionary with:\n        - status: 'success'\n        - message: Success message with row count\n        - rows_processed: Number of rows imported\n        - file_processed: Name of the processed file\n\n    Example input values:\n        warehouse: 'arn:aws:s3tables:<Region>:<accountID>:bucket/<bucketname>'\n        region: 'us-west-2'\n        namespace: 'retail_data'\n        table_name: 'customers'\n        s3_url: 's3://bucket-name/path/to/file.parquet'\n        uri: 'https://s3tables.us-west-2.amazonaws.com/iceberg'\n        catalog_name: 's3tablescatalog'\n        rest_signing_name: 's3tables'\n        rest_sigv4_enabled: 'true'\n        preserve_case: False\n\n    Permissions:\n    You must have:\n    - s3:GetObject permission for the Parquet file\n    - s3tables:GetTable and s3tables:GetTables permissions to access table information\n    - s3tables:PutTableData permission to write to the table\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "s3tables",
+    "project": "awslabs.s3-tables-mcp-server",
+    "version": "0.1.2",
+    "file": "awslabs/s3_tables_mcp_server/server.py",
+    "line": 717
+  },
+  {
+    "name": "get_bucket_metadata_config",
+    "description": "Get the metadata table configuration for a regular general purpose S3 bucket.\n\n    Retrieves the metadata table configuration for a regular general purpose bucket in s3. This configuration\n    determines how metadata is stored and managed for the bucket.\n    The response includes:\n    - S3 Table Bucket ARN\n    - S3 Table ARN\n    - S3 Table Name\n    - S3 Table Namespace\n\n    Description:\n    Amazon S3 Metadata accelerates data discovery by automatically capturing metadata for the objects in your general purpose buckets and storing it in read-only, fully managed Apache Iceberg tables that you can query. These read-only tables are called metadata tables. As objects are added to, updated, and removed from your general purpose buckets, S3 Metadata automatically refreshes the corresponding metadata tables to reflect the latest changes.\n    By default, S3 Metadata provides three types of metadata:\n    - System-defined metadata, such as an object's creation time and storage class\n    - Custom metadata, such as tags and user-defined metadata that was included during object upload\n    - Event metadata, such as when an object is updated or deleted, and the AWS account that made the request\n\n    Metadata table schema:\n    - bucket: String\n    - key: String\n    - sequence_number: String\n    - record_type: String\n    - record_timestamp: Timestamp (no time zone)\n    - version_id: String\n    - is_delete_marker: Boolean\n    - size: Long\n    - last_modified_date: Timestamp (no time zone)\n    - e_tag: String\n    - storage_class: String\n    - is_multipart: Boolean\n    - encryption_status: String\n    - is_bucket_key_enabled: Boolean\n    - kms_key_arn: String\n    - checksum_algorithm: String\n    - object_tags: Map<String, String>\n    - user_metadata: Map<String, String>\n    - requester: String\n    - source_ip_address: String\n    - request_id: String\n\n    Permissions:\n    You must have the s3:GetBucketMetadataConfiguration permission to use this operation.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "s3tables",
+    "project": "awslabs.s3-tables-mcp-server",
+    "version": "0.1.2",
+    "file": "awslabs/s3_tables_mcp_server/server.py",
+    "line": 794
+  },
+  {
+    "name": "SearchRelevantContent",
+    "description": "[DEPRECATED] Search for relevant content in an Amazon Q Business application.\n\n    This operation searches for content within a Q Business application based on the provided\n    query text and returns relevant matches.\n\n    IMPORTANT: This tool requires valid AWS credentials. If credentials are not provided or are invalid,\n    you must first:\n    1. Call AuthorizeQBusiness to get an authorization URL\n    2. Have the user authenticate at that URL to get an authorization code\n    3. Call CreateTokenWithIAM with the code to get a token\n    4. Call AssumeRoleWithIdentityContext with the token's identity context to get temporary credentials\n    5. Finally, call this tool again with those temporary credentials\n\n    See: https://docs.aws.amazon.com/amazonq/latest/api-reference/API_SearchRelevantContent.html\n\n    Parameters:\n        application_id (str): The unique identifier of the application to search in\n        query_text (str): The text to search for\n        attribute_filter (Optional[AttributeFilter]): Filter criteria to narrow down search results based on specific document attributes\n        content_source (Optional[ContentSource]): Configuration specifying which content sources to include in the search\n        max_results (Optional[int]): Maximum number of results to return (1-100)\n        next_token (Optional[str]): Token for pagination to get the next set of results\n        qbuiness_region (str): The AWS region in which Qbusiness application is present\n        aws_access_key_id (Optional[str]): AWS access key ID from temporary credentials\n        aws_secret_access_key (Optional[str]): AWS secret access key from temporary credentials\n        aws_session_token (Optional[str]): AWS session token from temporary credentials\n\n\n    Returns:\n        Dict: Response syntax:\n        {\n            'nextToken': 'string',\n            'relevantContent': [\n                {\n                    'content': 'string',\n                    'documentAttributes': [\n                        {\n                            'name': 'string',\n                            'value': {\n                                # Various value types based on attribute\n                            }\n                        }\n                    ],\n                    'documentId': 'string',\n                    'documentTitle': 'string',\n                    'documentUri': 'string',\n                    'scoreAttributes': {\n                        'scoreConfidence': 'string'\n                    }\n                }\n            ]\n        }\n\n    Raises:\n        ValueError: If there's an error with the Q Business API call or if credentials are missing/invalid\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "qindex",
+    "project": "awslabs.amazon-qindex-mcp-server",
+    "version": "0.1.2",
+    "file": "awslabs/amazon_qindex_mcp_server/server.py",
+    "line": 320
+  },
+  {
+    "name": "transact",
+    "description": "Execute SQL statements in a transaction against the configured Aurora DSQL cluster.\n\nAurora DSQL is a distributed SQL database with Postgres compatibility. This tool will automatically\ninsert `BEGIN` and `COMMIT` statements; you only need to provide the statements to run\nwithin the transaction scope.\n\n## Behavior by Mode\n\n**READ-ONLY MODE:**\n- Use this tool for read operations that require transactional consistency (point-in-time snapshots)\n- Multiple SELECT queries will see data as it existed at transaction start time\n- All statements are validated before execution - NO write operations allowed\n- Prohibited operations: mutating queries ie. INSERT, UPDATE, DELETE, CREATE, DROP etc.\n- Allowed operations: SELECT, SHOW, EXPLAIN (read-only queries only)\n\n**READ-WRITE MODE:**\n- Use this tool for any write or modify operations\n- Supports all DDL statements (CREATE TABLE, CREATE INDEX, etc.)\n- Supports all DML statements (INSERT, UPDATE, DELETE)\n- Best practice: Use UUIDs for new tables to spread workload across nodes\n- Async DDL commands (like CREATE INDEX ASYNC) return a job id\n- View jobs with: SELECT * FROM sys.jobs\n\n## When to Use Transact vs readonly_query\n\n- Use `transact` when you need multiple queries to see consistent data (same point in time)\n- Use `readonly_query` for single read queries that don't need transactional isolation\n- In read-only mode, both tools validate against write operations\n\n## Examples\n\nRead-only mode - consistent multi-query read:\n```\ntransact([\"SELECT COUNT(*) FROM orders\", \"SELECT SUM(total) FROM orders\"])\n```\n\nRead-write mode - create a table, then populate it in a separate call\n(Aurora DSQL does not allow DDL and DML in the same transaction):\n```\ntransact([\"CREATE TABLE users (id UUID PRIMARY KEY, name TEXT)\"])\ntransact([\"INSERT INTO users VALUES (gen_random_uuid(), 'Alice')\"])\n```\n",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "dsql",
+    "project": "awslabs.aurora-dsql-mcp-server",
+    "version": "1.1.6",
+    "file": "awslabs/aurora_dsql_mcp_server/server.py",
+    "line": 319
+  },
+  {
+    "name": "AgenticQueryKnowledgeBases",
+    "description": "Answer a question from Amazon Bedrock **managed** knowledge bases using agentic retrieval.\n\n    Agentic retrieval plans a strategy, runs one or more searches across the knowledge\n    bases you give it, and optionally synthesises an answer with citations. Prefer it over\n    QueryKnowledgeBases for questions that need multi-step reasoning, span several data\n    sources or knowledge bases, or benefit from a written answer rather than raw passages.\n\n    ## Usage Requirements\n    - You MUST first use the ListKnowledgeBases tool to get valid knowledge base IDs\n    - This tool supports MANAGED knowledge bases only. For a knowledge base whose `type`\n      is not MANAGED, use QueryKnowledgeBases instead.\n\n    ## Choosing between this tool and QueryKnowledgeBases\n    - QueryKnowledgeBases: a single search, returns ranked passages. Cheaper and faster.\n    - AgenticQueryKnowledgeBases: multi-step planning, optional synthesised answer with\n      citations. Invokes a foundation model, so it costs more per call.\n\n    ## Tool output format\n    A single JSON object:\n    - `results`: retrieved items, each with `index`, `text`, `mimeType`, `metadata` and\n      `knowledgeBaseId`\n    - `answer`: the synthesised answer (only when `generate_response` is true)\n    - `citations`: spans of the answer mapped to `resultIndexes` into `results`\n    - `trace`: condensed per-step trace (only when `include_trace` is true)\n    - `warnings` / `failures` / `nextToken`: present only when non-empty\n\n    ## Interpretation Best Practices\n    1. When an answer is present, use the citations to attribute claims to specific results\n    2. Cross-check the answer against the `results` text rather than trusting it blindly\n    3. If results are empty, retry with `include_trace=true` to see what the agent searched\n    4. Narrow with `data_source_ids` when you know which source should hold the answer\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "bedrockkb",
+    "project": "awslabs.bedrock-kb-retrieval-mcp-server",
+    "version": "1.1.3",
+    "file": "awslabs/bedrock_kb_retrieval_mcp_server/server.py",
+    "line": 205
+  },
+  {
+    "name": "get-billing-view",
+    "description": "Returns the metadata associated to the specified billing view ARN.\n\nA billing view is an AWS resource that defines a segment of AWS cost management data.\nBilling view types:\n- PRIMARY: The default billing view containing all cost management data for an account.\n  For management accounts in an organization, this includes all data across the organization.\n- BILLING_GROUP: Billing views corresponding to billing groups created in AWS Billing Conductor.\n- CUSTOM: Customer-created billing views that provide filtered cost visibility across organizations.\n  These can be shared with other accounts.\n- BILLING_TRANSFER: Views available when using billing transfer, including \"My view\" and\n  \"Showback/chargeback view\".\n- BILLING_TRANSFER_SHOWBACK: Shows billing data configured for showback or chargeback purposes.\n\nThe tool returns information about:\n- Billing view ARN, name, and description\n- Billing view type (PRIMARY, BILLING_GROUP, CUSTOM, BILLING_TRANSFER, BILLING_TRANSFER_SHOWBACK)\n- Owner account ID and source account ID\n- Data filter expression (see below)\n- Health status (status code and reasons)\n- Derived view count and source view count\n- Creation, update, and view definition last updated timestamps\n\ndata_filter_expression is the filter a CUSTOM view applies to its source views' data.\nIt holds at most one of:\n- dimensions: key LINKED_ACCOUNT and a list of account IDs\n- tags: one tag key and a list of its values\n- cost_categories: one cost category name and a list of its values\n  (a value of \"\" matches the costs no rule of that cost category assigns a value to)\nplus an optional time_range (begin_date_inclusive, end_date_inclusive; one of them can\nbe absent, meaning open-ended on that side). There are no match options and no\nAnd/Or/Not. An empty or missing expression means the view is unfiltered: it shows all\ndata of its source views.\n\nExample: {\"arn\": \"arn:aws:billing::123456789012:billingview/custom-view-abc123\"}",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "billing",
+    "project": "awslabs.billing-cost-management-mcp-server",
+    "version": "0.0.48",
+    "file": "awslabs/billing_cost_management_mcp_server/tools/bvs_tools.py",
+    "line": 86
+  },
+  {
+    "name": "manage_script_trigger",
+    "description": "\n    List or delete the current user's installable triggers on a script project.\n\n    The Apps Script REST API has no triggers resource, so in dev_mode both actions\n    provision (or refresh) a small helper file and run it via the Execution\n    API - the only way to inspect or change trigger state without opening the\n    editor. Neither action is read-only: the helper file may be written into the\n    project on first use. To create a trigger, use `generate_trigger_code` to\n    produce the setup code, add it with `manage_script_content`, then run it with\n    `run_script_function`.\n\n    Actions:\n        - \"list\": List the current user's triggers configured on the project.\n        - \"delete\": Delete triggers matching every supplied selector. trigger_id\n          removes one trigger; handler_function alone removes EVERY trigger\n          calling that function; both together remove the trigger only if its\n          handler also matches. At least one is required; run \"list\" first to\n          find a trigger's unique ID.\n\n    Args:\n        service: Injected Google API service client\n        user_google_email: User's email address\n        action: One of \"list\", \"delete\".\n        script_id: The script project ID.\n        trigger_id: Unique ID of a specific trigger to delete (delete only).\n        handler_function: Delete all triggers calling this function name\n            (delete only).\n        dev_mode: Run against the latest saved code (default; project owner\n            only) vs. the deployed version. False requires the helper to\n            already exist in the deployed version.\n        deployment_id: Optional API Executable deployment ID. When omitted, the\n            highest versioned API Executable deployment is used.\n\n    Returns:\n        str: Formatted list of triggers, or a summary of the trigger(s) deleted.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gappsscript/apps_script_tools.py",
+    "line": 1842
+  },
+  {
+    "name": "manage_calendar",
+    "description": "\n    Creates secondary Google Calendars and manages who a calendar is shared with (its access control rules).\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        action (str): Action to perform. One of:\n            - \"create\": Create a new secondary calendar. Uses summary, description, timezone.\n            - \"list_sharing\": List the calendar's sharing rules. Uses calendar_id, page_token.\n            - \"share\": Grant access to the calendar. Uses calendar_id, role, scope_type, scope_value, send_notifications.\n            - \"update_sharing\": Change the role of an existing rule. Uses calendar_id, rule_id, role, send_notifications.\n            - \"unshare\": Remove an existing rule. Uses calendar_id, rule_id.\n        summary (Optional[str]): The title/name of the new calendar. Required for \"create\".\n        description (Optional[str]): An optional description for the new calendar. Used by \"create\".\n        timezone (Optional[str]): IANA timezone for the new calendar (e.g. 'America/New_York'). Used by \"create\".\n        calendar_id (str): Calendar ID for the sharing actions. Defaults to 'primary'.\n        role (Optional[str]): Access level for \"share\" and \"update_sharing\". One of: \"freeBusyReader\", \"reader\", \"writerWithoutPrivateAccess\", \"writer\", \"owner\", \"none\".\n        scope_type (str): Who \"share\" grants access to: \"user\", \"group\", \"domain\", or \"default\" (public). Defaults to \"user\".\n        scope_value (Optional[str]): Email address for \"user\"/\"group\" or domain name for \"domain\". Required for \"share\" unless scope_type is \"default\".\n        rule_id (Optional[str]): Rule ID from \"list_sharing\" (e.g. \"user:alice@example.com\"). Required for \"update_sharing\" and \"unshare\".\n        send_notifications (bool): Whether to email the grantee on \"share\" and \"update_sharing\". Defaults to True.\n        page_token (Optional[str]): For \"list_sharing\" action: token for the next page, taken from a previous response.\n\n    Returns:\n        str: The new calendar's summary and ID, the calendar's sharing rules, or a confirmation of the rule that changed.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gcalendar/calendar_tools.py",
+    "line": 2195
+  },
+  {
+    "name": "create_table_with_data",
+    "description": "\n    Creates a table and populates it with data in one reliable operation.\n\n    CRITICAL: YOU MUST CALL inspect_doc_structure FIRST TO GET THE INDEX!\n\n    MANDATORY WORKFLOW - DO THESE STEPS IN ORDER:\n\n    Step 1: ALWAYS call inspect_doc_structure first\n    Step 2: Use the 'total_length' value from inspect_doc_structure as your index\n    Step 3: Format data as 2D list: [[\"col1\", \"col2\"], [\"row1col1\", \"row1col2\"]]\n    Step 4: Call this function with the correct index and data\n\n    EXAMPLE DATA FORMAT:\n    table_data = [\n        [\"Header1\", \"Header2\", \"Header3\"],    # Row 0 - headers\n        [\"Data1\", \"Data2\", \"Data3\"],          # Row 1 - first data row\n        [\"Data4\", \"Data5\", \"Data6\"]           # Row 2 - second data row\n    ]\n\n    CRITICAL INDEX REQUIREMENTS:\n    - NEVER use index values like 1, 2, 10 without calling inspect_doc_structure first\n    - ALWAYS get index from inspect_doc_structure 'total_length' field\n    - Index must be a valid insertion point in the document\n\n    DATA FORMAT REQUIREMENTS:\n    - Must be 2D list of strings only\n    - Each inner list = one table row\n    - All rows MUST have same number of columns\n    - Use empty strings \"\" for empty cells, never None\n    - Use debug_table_structure after creation to verify results\n\n    Args:\n        user_google_email: User's Google email address\n        document_id: ID of the document to update\n        table_data: 2D list of strings - EXACT format: [[\"col1\", \"col2\"], [\"row1col1\", \"row1col2\"]]\n        index: Document position (MANDATORY: get from inspect_doc_structure 'total_length')\n        bold_headers: Whether to make first row bold (default: true)\n        tab_id: Optional tab ID to create the table in a specific tab\n        header_rows: Number of leading rows to mark as a repeating header that\n            reappears after each page break. Must be between 0 and the number of\n            table rows (default: 0 = none)\n\n    Returns:\n        str: Confirmation with table details and link\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gdocs/docs_tools.py",
+    "line": 2163
+  },
+  {
+    "name": "debug_table_structure",
+    "description": "\n    ESSENTIAL DEBUGGING TOOL - Use this whenever tables don't work as expected.\n\n    USE THIS IMMEDIATELY WHEN:\n    - Table population put data in wrong cells\n    - You get \"table not found\" errors\n    - Data appears concatenated in first cell\n    - Need to understand existing table structure\n    - Planning to fill existing cells with modify_doc_text at their insertion_index\n\n    WHAT THIS SHOWS YOU:\n    - Exact table dimensions (rows × columns)\n    - Each cell's position coordinates (row,col)\n    - Current content in each cell\n    - Insertion indices for each cell\n    - Table boundaries and ranges\n\n    HOW TO READ THE OUTPUT:\n    - \"dimensions\": \"2x3\" = 2 rows, 3 columns\n    - \"position\": \"(0,0)\" = first row, first column\n    - \"current_content\": What's actually in each cell right now\n    - \"insertion_index\": Where new text would be inserted in that cell\n\n    WORKFLOW INTEGRATION:\n    1. After creating table → Use this to verify structure\n    2. Before populating → Use this to plan your data format\n    3. After population fails → Use this to see what went wrong\n    4. When debugging → Compare your data array to actual table structure\n\n    Args:\n        user_google_email: User's Google email address\n        document_id: ID of the document to inspect\n        table_index: Which table to debug (0 = first table, 1 = second table, etc.)\n        tab_id: Optional ID of the tab containing the table (from inspect_doc_structure).\n            If not provided, inspects the first tab.\n\n    Returns:\n        str: Detailed JSON structure showing table layout, cell positions, and current content\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gdocs/docs_tools.py",
+    "line": 2281
+  },
+  {
+    "name": "get_drive_file_content",
+    "description": "\n    Retrieves the content of a specific Google Drive file by ID, supporting files in shared drives.\n\n    • Native Google Docs, Sheets, Slides → exported as text / CSV.\n    • Office files (.docx, .xlsx, .pptx) → unzipped & parsed with std-lib to\n      extract readable text.\n    • PDFs → text extracted with pypdf when possible; scanned/image-only PDFs\n      fall back to a download hint.\n    • Images (PNG, JPEG, GIF, WebP) → returned as MCP image content after the\n      metadata header. SVG → returned as its markup; raster images it embeds\n      as base64 are attached as image content, numbered to match their place\n      in the markup. BMP and TIFF → base64 text, or a download hint when over\n      the default page size.\n    • Any other file → downloaded; tries UTF-8 decode, else notes binary.\n\n    Args:\n        user_google_email: The user’s Google email address.\n        file_id: Drive file ID.\n        offset: Character offset to read on from after a truncated result.\n        full_content: Return all content from offset onward in one call\n            instead of a page of the default size.\n\n    Returns:\n        str: The file content as plain text with a metadata header that carries\n        the file's version, so a reader paging by offset can tell when it\n        changed and restart from offset=0. For images, a ToolResult with that\n        text followed by the image as image content.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gdrive/drive_tools.py",
+    "line": 462
+  },
+  {
+    "name": "get_drive_file_download_url",
+    "description": "\n    Downloads a Google Drive file and saves it to local disk.\n\n    In stdio mode, returns the local file path for direct access.\n    In HTTP mode, returns a temporary download URL (valid for 1 hour).\n    In stateless mode (no file storage), returns the file itself as an embedded\n    resource, up to WORKSPACE_MCP_STATELESS_INLINE_MAX_BYTES (default 10 MiB,\n    and never more than WORKSPACE_MCP_MAX_FILE_BYTES when that is set).\n\n    For Google native files (Docs, Sheets, Slides, Drawings), exports to a useful format:\n    - Google Docs -> PDF (default) or DOCX if export_format='docx'\n    - Google Sheets -> XLSX (default), PDF if export_format='pdf', or CSV if export_format='csv'\n    - Google Slides -> PDF (default) or PPTX if export_format='pptx'\n    - Google Drawings -> PNG (default), or PDF, JPG or SVG if export_format='pdf', 'jpg' or 'svg'\n\n    For other files, downloads the original file format.\n\n    Args:\n        user_google_email: The user's Google email address. Required.\n        file_id: The Google Drive file ID to download.\n        export_format: Optional export format for Google native files.\n                      Options: 'pdf', 'docx', 'xlsx', 'csv', 'pptx', 'png', 'jpg', 'svg'.\n                      If not specified, uses sensible defaults (PDF for Docs/Slides, XLSX for Sheets,\n                      PNG for Drawings).\n                      For Sheets: supports 'csv', 'pdf', or 'xlsx' (default).\n        return_base64: Also return the file as standard base64, up to\n            WORKSPACE_MCP_STATELESS_INLINE_MAX_BYTES, for clients that cannot reach\n            the path or URL. Ignored in stateless mode without file storage, which\n            already embeds the file.\n\n    Returns:\n        str: File metadata with either a local file path or download URL. In\n        stateless mode the same text comes back as a ToolResult that also\n        embeds the file; the annotation stays str so the advertised output\n        schema is unchanged.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gdrive/drive_tools.py",
+    "line": 599
+  },
+  {
+    "name": "manage_drive_access",
+    "description": "\n    Consolidated tool for managing Google Drive file and folder access permissions.\n\n    Supports granting, batch-granting, updating, revoking permissions, and\n    transferring file ownership -- all through a single entry point.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        file_id (str): The ID of the file or folder. Required.\n        action (str): The access management action to perform. Required. One of:\n            - \"grant\": Share with a single user, group, domain, or anyone.\n            - \"grant_batch\": Share with multiple recipients in one call.\n            - \"update\": Modify an existing permission (role or expiration).\n            - \"revoke\": Remove an existing permission.\n            - \"transfer_owner\": Transfer file ownership to another user.\n        share_with (Optional[str]): Email address (user/group), domain name (domain),\n            or omit for 'anyone'. Used by \"grant\".\n        role (Optional[str]): Permission role -- 'reader', 'commenter', or 'writer'.\n            Used by \"grant\" (defaults to 'reader') and \"update\".\n        share_type (str): Type of sharing -- 'user', 'group', 'domain', or 'anyone'.\n            Used by \"grant\". Defaults to 'user'.\n        permission_id (Optional[str]): The permission ID to modify or remove.\n            Required for \"update\" and \"revoke\" actions.\n        recipients (Optional[List[Dict[str, Any]]]): List of recipient objects for\n            \"grant_batch\". Each should have: email (str), role (str, optional),\n            share_type (str, optional), expiration_time (str, optional). For domain\n            shares use 'domain' field instead of 'email'.\n        send_notification (bool): Whether to send notification emails. Defaults to True.\n            Used by \"grant\" and \"grant_batch\".\n        email_message (Optional[str]): Custom notification email message.\n            Used by \"grant\" and \"grant_batch\".\n        expiration_time (Optional[str]): Expiration in RFC 3339 format\n            (e.g., \"2025-01-15T00:00:00Z\"). Used by \"grant\" and \"update\".\n        allow_file_discovery (Optional[bool]): For 'domain'/'anyone' shares, whether\n            the file appears in search. Used by \"grant\".\n        new_owner_email (Optional[str]): Email of the new owner.\n            Required for \"transfer_owner\".\n        move_to_new_owners_root (bool): Move file to the new owner's My Drive root.\n            Defaults to False. Used by \"transfer_owner\".\n\n    Returns:\n        str: Confirmation with details of the permission change applied.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gdrive/drive_tools.py",
+    "line": 2475
+  },
+  {
+    "name": "get_gmail_attachment_content",
+    "description": "\n    Downloads an email attachment and saves it to local disk.\n\n    In stdio mode, returns the local file path for direct access.\n    In HTTP mode, returns a temporary download URL (valid for 1 hour).\n    May re-fetch message metadata to resolve filename and MIME type.\n\n    Args:\n        message_id (str): The ID of the Gmail message containing the attachment.\n        attachment_id (str): The ID of the attachment to download.\n        user_google_email (str): The user's Google email address. Required.\n        return_base64 (bool): When True, includes the full attachment as a\n            standard base64 string in the response (in addition to any file\n            path or download URL). Useful for sandboxed clients that cannot\n            reach localhost download URLs or the MCP server's local file\n            paths (e.g. containerized agents with network allowlists). The\n            returned base64 uses the standard alphabet, so it can be passed\n            directly to tools like ``draft_gmail_message`` that expect\n            standard (not URL-safe) base64. Default False preserves the\n            existing behavior and response size.\n        attachment_index (Optional[int]): Zero-based attachment position from\n            the message-content response. Lets the server resolve Gmail's\n            refreshed attachment IDs against current metadata before every\n            download, selecting the current attachment ID, filename and MIME type.\n\n    Returns:\n        str: Attachment metadata with either a local file path or download URL,\n            optionally followed by a base64 content block when\n            ``return_base64=True``.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gmail/gmail_tools.py",
+    "line": 2344
+  },
+  {
+    "name": "manage_gmail_filter",
+    "description": "\n    Manages Gmail filters: create, delete, update, and apply to existing mail.\n\n    - update: Gmail has no filter update API, so the filter is recreated (new\n      one first, then the old one is deleted) and its ID changes. A passed\n      criteria or filter_action replaces that whole object; omit one to keep\n      the old filter's.\n    - apply: runs a filter's label actions on mail ALREADY in the mailbox\n      (Gmail filters only act on new mail). Only matching messages change,\n      not whole conversations as in the web UI. Use filter_id, or criteria +\n      filter_action for an ad-hoc run. Forwarding is never applied. Use\n      dry_run=true first to see the search query and the match count.\n      Needs the gmail.modify scope in addition to gmail.settings.basic.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        action (str): \"create\", \"delete\", \"update\" or \"apply\".\n        criteria (Optional[Dict[str, Any]]): Filter criteria object (required for create; optional for update/apply).\n        filter_action (Optional[Dict[str, Any]]): Filter action object (required for create; optional for update/apply). Named 'filter_action' to avoid shadowing the 'action' parameter.\n        filter_id (Optional[str]): ID of the filter (required for delete and update; optional for apply).\n        dry_run (bool): apply only: count matches without changing anything.\n        max_messages (int): apply only: safety cap on messages changed (default 5000).\n\n    Returns:\n        str: Confirmation message with filter details.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gmail/gmail_tools.py",
+    "line": 4840
+  },
+  {
+    "name": "batch_modify_gmail_message_labels",
+    "description": "\n    Adds or removes labels on many Gmail messages, or on every message of whole\n    conversations via thread_ids.\n\n    message_ids are sent in one users.messages.batchModify call (Gmail accepts\n    up to 1000 ids per call). That endpoint returns no per-message result and\n    silently ignores ids it does not recognise, so by default the messages are\n    read back afterwards to report which ids actually changed.\n\n    thread_ids are modified one at a time with users.threads.modify, e.g.\n    archive a conversation with remove_label_ids=[\"INBOX\"] or mark it read with\n    remove_label_ids=[\"UNREAD\"]. Each thread reports its own outcome.\n    message_ids and thread_ids can be combined; at least one is required, as is\n    at least one of add_label_ids or remove_label_ids.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        message_ids (Optional[List[str]]): Message IDs to modify.\n        add_label_ids (Optional[List[str]]): Label IDs to add.\n        remove_label_ids (Optional[List[str]]): Label IDs to remove.\n        verify (bool): Read message_ids back and report per-id outcomes, at the\n            cost of one extra read per id (batched 25 at a time). Set False for\n            very large sweeps where an unverified result is acceptable. Has no\n            effect on thread_ids, which always report per thread.\n        thread_ids (Optional[List[str]]): Thread (conversation) IDs to modify.\n\n    Returns:\n        str: Per-id outcomes for message_ids (applied, unchanged, not found, or\n            unverified) and per-thread outcomes for thread_ids.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gmail/gmail_tools.py",
+    "line": 5154
+  },
+  {
+    "name": "read_sheet_values",
+    "description": "\n    Reads values from a specific range in a Google Sheet, one line per row:\n    the sheet row number, then the row's cells separated by tabs.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        spreadsheet_id (str): The ID of the spreadsheet. Required.\n        range_name (str): The range to read (e.g., \"Sheet1!A1:D10\", \"A1:D10\").\n            Defaults to \"A1:Z1000\". Open-ended or oversized ranges are clamped to\n            at most 1000 rows before the Sheets API request to bound memory use.\n        include_hyperlinks (bool): If True, also fetch hyperlink metadata for the range.\n            Defaults to False to avoid expensive includeGridData requests.\n        include_notes (bool): If True, also fetch cell notes for the range.\n            Defaults to False to avoid expensive includeGridData requests.\n        include_formulas (bool): If True, also fetch raw formula strings for cells that\n            contain formulas. Useful for identifying cross-sheet references before writing\n            back to a range. Defaults to False to avoid an extra API request.\n        include_smart_chips (bool): If True, also fetch smart chips metadata (Drive files/folders\n            and People chips) for the range. Defaults to False to avoid expensive includeGridData requests.\n        include_validation (bool): If True, also fetch data validation rules (dropdowns,\n            checkboxes, ranges, custom formulas) for the range. Defaults to False to avoid\n            expensive includeGridData requests.\n\n    Returns:\n        str: The formatted values, with trailing empty cells dropped.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gsheets/sheets_tools.py",
+    "line": 241
+  },
+  {
+    "name": "manage_conditional_formatting",
+    "description": "\n    Manages conditional formatting rules on a Google Sheet. Supports adding,\n    updating, and deleting conditional formatting rules via a single tool.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        spreadsheet_id (str): The ID of the spreadsheet. Required.\n        action (str): The operation to perform. Must be one of \"add\", \"update\",\n            or \"delete\".\n        range_name (Optional[str]): A1-style range (optionally with sheet name).\n            Required for \"add\". Optional for \"update\" (preserves existing ranges\n            if omitted). Not used for \"delete\".\n        condition_type (Optional[str]): Sheets condition type (e.g., NUMBER_GREATER,\n            TEXT_CONTAINS, DATE_BEFORE, CUSTOM_FORMULA). Required for \"add\".\n            Optional for \"update\" (preserves existing type if omitted).\n        condition_values (Optional[Union[str, List[Union[str, int, float]]]]): Values\n            for the condition; accepts a list or a JSON string representing a list.\n            Depends on condition_type. Used by \"add\" and \"update\".\n        background_color (Optional[str]): Hex background color to apply when\n            condition matches. Used by \"add\" and \"update\".\n        text_color (Optional[str]): Hex text color to apply when condition matches.\n            Used by \"add\" and \"update\".\n        rule_index (Optional[int]): 0-based index of the rule. For \"add\", optionally\n            specifies insertion position. Required for \"update\" and \"delete\".\n        gradient_points (Optional[Union[str, List[dict]]]): List (or JSON list) of\n            gradient points for a color scale. If provided, a gradient rule is created\n            and boolean parameters are ignored. Used by \"add\" and \"update\".\n        sheet_name (Optional[str]): Sheet name to locate the rule when range_name is\n            omitted. Defaults to the first sheet. Used by \"update\" and \"delete\".\n\n    Returns:\n        str: Confirmation of the operation and the current rule state.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gsheets/sheets_tools.py",
+    "line": 1150
+  },
+  {
+    "name": "render_page_to_image",
+    "description": "\n    Render a slide (or any page, including notes pages) to an image and return it as image content, for looking at a slide's layout and visuals.\n\n    This is the way to see a slide: use it instead of exporting the\n    presentation to PPTX or PDF and rendering that.\n\n    Args:\n        user_google_email (str): The user's Google email address. Required.\n        presentation_id (str): The ID of the presentation.\n        page_object_id (str): The object ID of the page/slide to render.\n        size (str): Image width. One of \"SMALL\" (200px), \"MEDIUM\" (800px),\n            \"LARGE\" (1600px) or \"WIDTH2000_PX\" (2000px). Defaults to \"MEDIUM\".\n            Start at MEDIUM: it reads titles and body text. Use LARGE for small\n            text such as tables, chart labels and footnotes. WIDTH2000_PX\n            rarely reads more than LARGE. SMALL shows layout only; its text is\n            unreadable. Token cost and the resolution the model sees depend on\n            the model: Claude models with high-resolution vision read MEDIUM at\n            ~460 image tokens, LARGE at ~1,850 and WIDTH2000_PX at ~2,900, while\n            other models may downscale LARGE and WIDTH2000_PX and count tokens\n            differently.\n\n    Returns:\n        A short text block (presentation ID, page ID, size and a temporary\n        image URL) followed by the rendered PNG as image content. If the image\n        cannot be fetched, only the text block is returned, with a note saying\n        so.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "workspace",
+    "project": "workspace-mcp",
+    "version": "2.10.0",
+    "file": "gslides/slides_tools.py",
+    "line": 291
+  },
+  {
+    "name": "update_proforma_form_answers",
+    "description": "\n    Update form field answers using the Jira Forms REST API.\n\n    This is the primary method for updating form data. Each answer object\n    must specify the question ID, answer type, and value.\n\n    **⚠️ KNOWN LIMITATION - DATETIME fields:**\n    The Jira Forms API does NOT properly preserve time components in DATETIME fields.\n    Only the date portion is stored; times are reset to midnight (00:00:00).\n\n    **Workaround for DATETIME fields:**\n    Use jira_update_issue to directly update the underlying custom fields instead:\n    1. Get the custom field ID from the form details (question's \"jiraField\" property)\n    2. Use jira_update_issue with fields like: {\"customfield_XXXXX\": \"2026-01-09T11:50:00-08:00\"}\n\n    Example:\n    ```python\n    # Instead of updating via form (loses time):\n    # jira_update_proforma_form_answers(issue_key, form_id, [{\"questionId\": \"91\", \"type\": \"DATETIME\", \"value\": \"...\"}])\n\n    # Use direct field update (preserves time):\n    jira_update_issue(issue_key, {\"customfield_10542\": \"2026-01-09T11:50:00-08:00\"})\n    ```\n\n    **Automatic DateTime Conversion:**\n    For DATE and DATETIME fields, you can provide values as:\n    - ISO 8601 strings (e.g., \"2024-12-17T19:00:00Z\", \"2024-12-17\")\n    - Unix timestamps in milliseconds (e.g., 1734465600000)\n\n    The tool automatically converts ISO 8601 strings to Unix timestamps.\n\n    Example answers:\n    [\n        {\"questionId\": \"q1\", \"type\": \"TEXT\", \"value\": \"Updated description\"},\n        {\"questionId\": \"q2\", \"type\": \"SELECT\", \"value\": \"Product A\"},\n        {\"questionId\": \"q3\", \"type\": \"NUMBER\", \"value\": 42},\n        {\"questionId\": \"q4\", \"type\": \"DATE\", \"value\": \"2024-12-17\"}\n    ]\n\n    Common answer types:\n    - TEXT: String values\n    - NUMBER: Numeric values\n    - DATE: Date values (ISO 8601 string or Unix timestamp in ms)\n    - DATETIME: DateTime values - ⚠️ USE WORKAROUND ABOVE\n    - SELECT: Single selection from options\n    - MULTI_SELECT: Multiple selections (value as list)\n    - CHECKBOX: Boolean values\n\n    Args:\n        ctx: The FastMCP context.\n        issue_key: The issue key containing the form.\n        form_id: The form UUID (get from get_issue_proforma_forms).\n        answers: List of answer objects with questionId, type, and value.\n\n    Returns:\n        JSON string with operation result.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "atlassian",
+    "project": "mcp-atlassian",
+    "version": "0.24.9",
+    "file": "mcp_atlassian/servers/jira.py",
+    "line": 4616
+  },
+  {
+    "name": "create_agent",
+    "description": "Create a conversational AI agent with custom configuration.\n\n    ⚠️ COST WARNING: This tool makes an API call to ElevenLabs which may incur costs. Only use when explicitly requested by the user.\n\n    Args:\n        name: Name of the agent\n        first_message: First message the agent will say i.e. \"Hi, how can I help you today?\"\n        system_prompt: System prompt for the agent\n        voice_id: ID of the voice to use for the agent\n        language: ISO 639-1 language code for the agent\n        llm: LLM to use for the agent\n        temperature: Temperature for the agent. The lower the temperature, the more deterministic the agent's responses will be. Range is 0 to 1.\n        max_tokens: Maximum number of tokens to generate.\n        asr_quality: Quality of the ASR. `high` or `low`.\n        model_id: ID of the ElevenLabs model to use for the agent.\n        optimize_streaming_latency: Optimize streaming latency. Range is 0 to 4.\n        stability: Stability for the agent. Range is 0 to 1.\n        similarity_boost: Similarity boost for the agent. Range is 0 to 1.\n        turn_timeout: Timeout for the agent to respond in seconds. Defaults to 7 seconds.\n        max_duration_seconds: Maximum duration of a conversation in seconds. Defaults to 600 seconds (10 minutes).\n        record_voice: Whether to record the agent's voice.\n        retention_days: Number of days to retain the agent's data.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "elevenlabs",
+    "project": "elevenlabs-mcp",
+    "version": "0.12.2",
+    "file": "elevenlabs_mcp/server.py",
+    "line": 603
+  },
+  {
+    "name": "generate_video",
+    "description": "Generate a video from a prompt.\n\n    COST WARNING: This tool makes an API call to Minimax which may incur costs. Only use when explicitly requested by the user.\n\n     Args:\n        model (str, optional): The model to use. Values range [\"T2V-01\", \"T2V-01-Director\", \"I2V-01\", \"I2V-01-Director\", \"I2V-01-live\", \"MiniMax-Hailuo-02\"]. \"Director\" supports inserting instructions for camera movement control. \"I2V\" for image to video. \"T2V\" for text to video. \"MiniMax-Hailuo-02\" is the latest model with best effect, ultra-clear quality and precise response.\n        prompt (str): The prompt to generate the video from. When use Director model, the prompt supports 15 Camera Movement Instructions (Enumerated Values)\n            -Truck: [Truck left], [Truck right]\n            -Pan: [Pan left], [Pan right]\n            -Push: [Push in], [Pull out]\n            -Pedestal: [Pedestal up], [Pedestal down]\n            -Tilt: [Tilt up], [Tilt down]\n            -Zoom: [Zoom in], [Zoom out]\n            -Shake: [Shake]\n            -Follow: [Tracking shot]\n            -Static: [Static shot]\n        first_frame_image (str): The first frame image. The model must be \"I2V\" Series.\n        duration (int, optional): The duration of the video. The model must be \"MiniMax-Hailuo-02\". Values can be 6 and 10.\n        resolution (str, optional): The resolution of the video. The model must be \"MiniMax-Hailuo-02\". Values range [\"768P\", \"1080P\"]\n        output_directory (str): The directory to save the video to.\n        async_mode (bool, optional): Whether to use async mode. Defaults to False. If True, the video generation task will be submitted asynchronously and the response will return a task_id. Should use `query_video_generation` tool to check the status of the task and get the result.\n    Returns:\n        Text content with the path to the output video file.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "server": "minimax",
+    "project": "minimax-mcp",
+    "version": "0.0.20",
+    "file": "minimax_mcp/server.py",
+    "line": 322
+  }
+]
