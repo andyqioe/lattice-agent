@@ -35,10 +35,12 @@ def fusefs() -> str:
 def make_dummy() -> Callable[..., mcpfs.StdioServer]:
     """Returns a factory of configs that start the dummy server."""
 
-    def _make(name: str = "dummy", timeout_s: int | None = None) -> mcpfs.StdioServer:
+    def _make(
+        name: str = "dummy", timeout_s: int | None = None, delay_s: float = 0.0
+    ) -> mcpfs.StdioServer:
         return mcpfs.StdioServer(
             command=sys.executable,
-            args=(str(DUMMY_SERVER), "--name", name),
+            args=(str(DUMMY_SERVER), "--name", name, "--delay-s", str(delay_s)),
             timeout_s=timeout_s,
         )
 

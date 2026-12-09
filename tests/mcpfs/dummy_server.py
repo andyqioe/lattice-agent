@@ -2,12 +2,15 @@
 
 Run it over stdio:
 
-    python tests/mcpfs/dummy_server.py [--name NAME]
+    python tests/mcpfs/dummy_server.py [--name NAME] [--delay-s SECONDS]
 
 The name goes to the serverInfo and to the get_info tool, so a test can tell
-two mounted copies of the server apart. Tools that return text, such as
-echo_text, send plain text, and mcpfs prints the text as it is. The other tools
-send structured content, and mcpfs prints it as JSON.
+two mounted copies of the server apart. With --delay-s, the server waits before
+it reads its input, so a test can stop mcpfs while mcpfs waits for the server.
+
+Tools that return text, such as echo_text, send plain text, and mcpfs prints
+the text as it is. The other tools send structured content, and mcpfs prints it
+as JSON.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import hashlib
 import json
 import math
 import re
+import time
 import uuid
 from collections.abc import Callable
 from enum import StrEnum
@@ -414,7 +418,11 @@ def _require_values(numbers: list[float]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Serve 50 dummy tools on stdio.")
     parser.add_argument("--name", default=DEFAULT_NAME, help="the server name")
+    parser.add_argument(
+        "--delay-s", type=float, default=0.0, help="time to wait before the start"
+    )
     args = parser.parse_args()
+    time.sleep(args.delay_s)
     build_server(args.name).run()
 
 

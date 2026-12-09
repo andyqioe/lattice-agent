@@ -3,17 +3,20 @@ them when the agent stops.
 
 The tests drive the real CLI with a scripted LLM. The agent runs MCP tools from
 the mount with its terminal. After the run, the mount and the processes of
-mcpfs and of the dummy server are gone: also when Ctrl-C or SIGTERM stops the
-agent, and when no server starts.
+mcpfs and of the dummy server are gone: also when Ctrl-C, SIGTERM, or SIGKILL
+stops the harness, when a stop comes before the mount is ready, when mcpfs
+stops during the run, and when no server starts.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -22,9 +25,10 @@ from typing import Final
 
 import pytest
 from mock_llm import MockLLM, ToolCall
-from probes import find_processes, is_mounted
+from probes import find_processes
 
 from lattice_agent import mcpfs
+from lattice_agent.mcpfs import is_mounted
 
 pytestmark = pytest.mark.mcpfs
 
@@ -32,6 +36,11 @@ CLI: Final = Path(sys.executable).parent / "lattice-agent"
 _EXIT_USAGE: Final = 2
 _SIGTERM_EXIT: Final = 128 + signal.SIGTERM
 _WAIT_TIMEOUT_S: Final = 120.0
+# Time for mcpfs to stop by itself: the harness cannot wait for it after SIGKILL.
+_STOP_TIMEOUT_S: Final = 15.0
+# Longer than the CLI needs to stop, so that a second signal cannot cut its
+# teardown short.
+_RESEND_INTERVAL_S: Final = 20.0
 _FINISH: Final = ToolCall("finish", {"message": "done"})
 _SLEEP: Final = ToolCall("terminal", {"command": "sleep 60", "summary": "wait"})
 
@@ -60,7 +69,11 @@ def test_run_mounts(
     start_llm: StartLLM,
     tmp_path: Path,
 ) -> None:
-    """The agent uses the mount while it runs, and the mount ends with the run."""
+    """The agent uses the mount while it runs, and the mount ends with the run.
+
+    A server that does not start does not stop the run. mcpfs logs which
+    servers started and which failed, and when the mount is ready.
+    """
     name = f"run-{uuid.uuid4().hex[:8]}"
     root = tmp_path / "mcp"
     workspace = _make_workspace(tmp_path)
@@ -70,11 +83,15 @@ def test_run_mounts(
     )
     use_tools = ToolCall("terminal", {"command": command, "summary": "use MCP"})
     llm = start_llm([use_tools, _FINISH])
-    config = _write_config(tmp_path, {"dummy": make_dummy(name)})
+    broken = mcpfs.StdioServer(command=str(tmp_path / "no-such-server"))
+    config = _write_config(tmp_path, {"dummy": make_dummy(name), "broken": broken})
 
     run = _run_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
 
     assert run.returncode == 0, run.stderr[-4000:]
+    assert "mcpfs: server dummy started\n" in run.stderr
+    assert "mcpfs: server broken failed to start (degraded): " in run.stderr
+    assert f"mcpfs-fusefs: mounted at {root.resolve()}\n" in run.stderr
     assert json.loads(run.stdout)["status"] == "finished"
     assert (workspace / "count.txt").read_text().strip() == "50"
     assert json.loads((workspace / "sum.json").read_text()) == {"result": 5}
@@ -119,7 +136,7 @@ def test_stop_unmounts(
 ) -> None:
     """Ctrl-C (SIGINT) or SIGTERM stops the agent, and the harness unmounts."""
     name = f"stop-{uuid.uuid4().hex[:8]}"
-    root = tmp_path / "mcp"
+    root = tmp_path / "mcp mount"  # The mount table writes the space as \040.
     llm = start_llm([_SLEEP, _FINISH])
     config = _write_config(tmp_path, {"dummy": make_dummy(name)})
     process = _start_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
@@ -127,8 +144,7 @@ def test_stop_unmounts(
         _await_agent(llm, process)
         assert is_mounted(root)
         assert len(find_processes(name)) >= 2  # mcpfs and the dummy server
-        process.send_signal(signum)
-        process.wait(timeout=_WAIT_TIMEOUT_S)
+        _stop_cli(process, signum)
     finally:
         process.kill()
         process.communicate(timeout=_WAIT_TIMEOUT_S)
@@ -136,6 +152,135 @@ def test_stop_unmounts(
     assert process.returncode != 0, _read_stderr(tmp_path)[-4000:]
     if signum is signal.SIGTERM:
         assert process.returncode == _SIGTERM_EXIT
+    _assert_stopped(root, name)
+
+
+def test_killed_harness(
+    fusefs: str,
+    make_dummy: Callable[..., mcpfs.StdioServer],
+    start_llm: StartLLM,
+    tmp_path: Path,
+) -> None:
+    """After SIGKILL of the harness, mcpfs gets SIGTERM, and it unmounts."""
+    name = f"kill-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "mcp"
+    llm = start_llm([_SLEEP, _FINISH])
+    config = _write_config(tmp_path, {"dummy": make_dummy(name)})
+    process = _start_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
+    try:
+        _await_agent(llm, process)
+        assert is_mounted(root)
+    finally:
+        process.kill()  # SIGKILL: the harness cannot unmount.
+        process.communicate(timeout=_WAIT_TIMEOUT_S)
+
+    _assert_stopped(root, name, wait_s=_STOP_TIMEOUT_S)
+
+
+def test_stopped_mcpfs(
+    fusefs: str,
+    make_dummy: Callable[..., mcpfs.StdioServer],
+    start_llm: StartLLM,
+    tmp_path: Path,
+) -> None:
+    """When mcpfs gets SIGTERM during the run, it unmounts by itself."""
+    name = f"term-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "mcp"
+    llm = start_llm([_SLEEP, _FINISH])
+    config = _write_config(tmp_path, {"dummy": make_dummy(name)})
+    process = _start_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
+    try:
+        _await_agent(llm, process)
+        [fusefs_pid] = find_processes(_mcpfs_marker(root))
+        os.kill(fusefs_pid, signal.SIGTERM)
+        _assert_stopped(root, name, wait_s=_STOP_TIMEOUT_S)
+        assert process.poll() is None  # The harness runs, so mcpfs unmounted.
+        _stop_cli(process, signal.SIGTERM)
+    finally:
+        process.kill()
+        process.communicate(timeout=_WAIT_TIMEOUT_S)
+
+    assert process.returncode == _SIGTERM_EXIT, _read_stderr(tmp_path)[-4000:]
+    _assert_stopped(root, name)
+
+
+def test_killed_mcpfs(
+    fusefs: str,
+    make_dummy: Callable[..., mcpfs.StdioServer],
+    start_llm: StartLLM,
+    tmp_path: Path,
+) -> None:
+    """When mcpfs gets SIGKILL, the harness removes the dead mount after the run."""
+    name = f"dead-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "mcp"
+    llm = start_llm([_SLEEP, _FINISH])
+    config = _write_config(tmp_path, {"dummy": make_dummy(name)})
+    process = _start_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
+    try:
+        _await_agent(llm, process)
+        [fusefs_pid] = find_processes(_mcpfs_marker(root))
+        os.kill(fusefs_pid, signal.SIGKILL)
+        _await(lambda: not os.path.ismount(root), "mcpfs did not stop")
+        assert is_mounted(root)  # The kernel keeps the mount of the dead mcpfs.
+        _stop_cli(process, signal.SIGTERM)
+    finally:
+        process.kill()
+        process.communicate(timeout=_WAIT_TIMEOUT_S)
+
+    assert process.returncode == _SIGTERM_EXIT, _read_stderr(tmp_path)[-4000:]
+    _assert_stopped(root, name)
+
+
+def test_stop_before_mount(
+    fusefs: str,
+    make_dummy: Callable[..., mcpfs.StdioServer],
+    start_llm: StartLLM,
+    tmp_path: Path,
+) -> None:
+    """A stop before the mount is ready stops mcpfs and the server that it started."""
+    name = f"slow-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "mcp"
+    llm = start_llm([_FINISH])
+    slow = make_dummy(name, delay_s=_WAIT_TIMEOUT_S)
+    config = _write_config(tmp_path, {"slow": slow})
+    process = _start_cli(llm, tmp_path, "--mcp-config", config, "--mcp-mount", root)
+    try:
+        # mcpfs and the dummy server both have the server name in their args.
+        _await(lambda: len(find_processes(name)) >= 2, "the server did not start")
+        assert not is_mounted(root)
+        _stop_cli(process, signal.SIGTERM)
+    finally:
+        process.kill()
+        process.communicate(timeout=_WAIT_TIMEOUT_S)
+
+    assert process.returncode == _SIGTERM_EXIT, _read_stderr(tmp_path)[-4000:]
+    assert llm.requests == []
+    _assert_stopped(root, name)
+
+
+def test_stop_as_mount_starts(
+    fusefs: str, make_dummy: Callable[..., mcpfs.StdioServer], tmp_path: Path
+) -> None:
+    """A stop that comes after mcpfs mounts, before the harness sees it, unmounts.
+
+    A thread sends Ctrl-C (SIGINT) as soon as the mount table has the mount.
+    The harness reads the mount table less often, so the stop nearly always
+    comes first.
+    """
+    name = f"race-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "mcp"
+    watcher = threading.Thread(target=_interrupt_on_mount, args=(root,))
+    watcher.start()
+    try:
+        with (
+            pytest.raises(KeyboardInterrupt),
+            mcpfs.mount({"dummy": make_dummy(name)}, root),
+        ):
+            # The stop came after the harness saw the mount, so it comes here.
+            time.sleep(_WAIT_TIMEOUT_S)
+    finally:
+        watcher.join()
+
     _assert_stopped(root, name)
 
 
@@ -151,16 +296,69 @@ def test_failed_mount(fusefs: str, start_llm: StartLLM, tmp_path: Path) -> None:
 
     assert run.returncode == _EXIT_USAGE
     assert "all MCP servers failed to start" in run.stderr
-    assert "lattice-agent: mcpfs stopped with exit code 1" in run.stderr
+    assert (
+        "lattice-agent: mcpfs stopped with exit code 1 before it mounted the MCP "
+        "servers broken. The mcpfs errors are above."
+    ) in run.stderr
     assert run.stdout == ""
     assert llm.requests == []
     _assert_stopped(root, str(missing))
 
 
-def _assert_stopped(root: Path, server_name: str) -> None:
-    assert not is_mounted(root)
-    assert not find_processes(str(root))  # mcpfs has the mountpoint in its args
-    assert not find_processes(server_name)
+def _assert_stopped(root: Path, server_name: str, wait_s: float = 0.0) -> None:
+    """Asserts that the mount and the processes of mcpfs and the server are gone.
+
+    wait_s gives time to a stop that the harness did not wait for.
+    """
+    deadline = time.monotonic() + wait_s
+    while _list_leftovers(root, server_name) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert _list_leftovers(root, server_name) == []
+
+
+def _list_leftovers(root: Path, server_name: str) -> list[str]:
+    pids = find_processes(_mcpfs_marker(root)) + find_processes(server_name)
+    leftovers = [f"process {pid}" for pid in pids]
+    if is_mounted(root):
+        leftovers.append(f"mount at {root}")
+    return leftovers
+
+
+def _mcpfs_marker(root: Path) -> str:
+    """Returns a part of the mcpfs args that the args of the harness do not have."""
+    return " ".join(mcpfs.build_args({}, root))
+
+
+def _stop_cli(process: subprocess.Popen[str], signum: signal.Signals) -> None:
+    """Sends signum to the CLI until it stops.
+
+    Python ignores the exception that a signal handler raises while a finalizer
+    runs, and the terminal of the agent runs many finalizers. So one signal can
+    be lost, and a second signal stops the CLI, as a second Ctrl-C does.
+    """
+    deadline = time.monotonic() + _WAIT_TIMEOUT_S
+    while process.poll() is None:
+        assert time.monotonic() < deadline, "the CLI did not stop"
+        process.send_signal(signum)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=_RESEND_INTERVAL_S)
+
+
+def _interrupt_on_mount(root: Path) -> None:
+    """Sends Ctrl-C (SIGINT) to the tests as soon as the mount table has root."""
+    deadline = time.monotonic() + _WAIT_TIMEOUT_S
+    while not is_mounted(root):
+        if time.monotonic() > deadline:
+            return
+        time.sleep(0.001)
+    os.kill(os.getpid(), signal.SIGINT)
+
+
+def _await(condition: Callable[[], bool], error: str) -> None:
+    deadline = time.monotonic() + _STOP_TIMEOUT_S
+    while not condition():
+        assert time.monotonic() < deadline, error
+        time.sleep(0.1)
 
 
 def _make_workspace(tmp_path: Path) -> Path:

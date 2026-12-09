@@ -6,6 +6,7 @@ These tests need no FUSE. tests/mcpfs has the tests that mount.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -96,16 +97,36 @@ def test_build_args() -> None:
     ]
 
 
-def test_mount_needs_mcpfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATH", str(tmp_path))
+@pytest.mark.parametrize("missing", ["mcpfs-fusefs", "setpriv", "fusermount3"])
+def test_mount_needs_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in {"mcpfs-fusefs", "setpriv", "fusermount3"} - {missing}:
+        command = bin_dir / name
+        command.write_text("#!/bin/sh\nexit 1\n")
+        command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
     servers: dict[str, mcpfs.Server] = {"a": mcpfs.StdioServer(command="x")}
 
     with (
-        pytest.raises(mcpfs.McpfsError, match="mcpfs-fusefs is not on PATH"),
+        pytest.raises(mcpfs.McpfsError, match=f"{missing} is not on PATH"),
         mcpfs.mount(servers, tmp_path / "mcp"),
     ):
         pass
     assert not (tmp_path / "mcp").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the mount table is in /proc")
+def test_is_mounted(tmp_path: Path) -> None:
+    link = tmp_path / "root"
+    link.symlink_to("/")
+
+    assert mcpfs.is_mounted(Path("/"))
+    assert mcpfs.is_mounted(link)
+    assert not mcpfs.is_mounted(tmp_path)
+    assert not mcpfs.is_mounted(tmp_path / "missing")
 
 
 def test_describe_mount() -> None:

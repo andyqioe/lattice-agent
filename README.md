@@ -145,9 +145,9 @@ lattice-agent run "Add a README to this project." --workspace ~/code/demo --user
 `lattice-agent run` can mount MCP servers as files with [mcpfs](https://github.com/andyqioe/mcpfs).
 Each MCP tool is then a command that the agent runs in its terminal.
 The harness mounts the servers before the agent starts, and it unmounts them after the agent stops.
-It also unmounts them when Ctrl-C or SIGTERM stops the run.
+It also unmounts them when Ctrl-C, SIGTERM, or SIGKILL stops the run.
 
-mcpfs needs Linux with FUSE 3 (`fusermount3`).
+mcpfs needs Linux with FUSE 3 (`fusermount3`), and the harness needs `setpriv` from util-linux 2.33 or later.
 Build mcpfs from the branch `integrate/partial-mount-and-timeouts`, and add its binaries to `PATH`.
 
 ```bash
@@ -182,8 +182,10 @@ lattice-agent run "Add 2 and 3 with the MCP tools." --mcp-config mcp.json --mcp-
 - The mount is at `--mcp-mount`. Without `--mcp-mount`, the mount is in a new temporary directory.
 - The system prompt tells the agent where the mount is, and how to find, read and run the tools.
 - Each server has a directory, `SERVER/tools`. The directory `tools` holds the tools of all the servers. When two servers have a tool with the same name, the name in `tools` starts with the server name: `tools/SERVER:NAME`.
-- When a server does not start, the other servers stay mounted, and `SERVER/error.txt` tells why. When no server starts, the command exits with code 2 and does not start the agent.
-- A run that stops with SIGKILL cannot unmount. To remove the mount, run `fusermount3 -u -z DIRECTORY`.
+- mcpfs logs to stderr each server that started, each server that failed and why, and the mount point when the mount is ready.
+- When a server does not start, the other servers stay mounted, and `SERVER/error.txt` tells why. When no server starts, the command exits with code 2 and does not start the agent. The error names the servers.
+- The harness stops mcpfs with SIGTERM, and mcpfs then unmounts and stops its servers. mcpfs gets SIGTERM also when the harness dies, for example from SIGKILL, because the harness starts it with `setpriv --pdeathsig TERM`.
+- If mcpfs itself gets SIGKILL during a run, the mount stays as a dead mount until the run ends. Then the harness removes it.
 - `lattice-agent canvas` does not mount MCP servers.
 
 ## Chat with the agent
