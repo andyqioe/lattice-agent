@@ -1752,6 +1752,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "mcp" },
     { name = "openhands-agent-server" },
     { name = "pyright" },
     { name = "pytest" },
@@ -1767,6 +1768,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.28" },
+    { name = "mcp", specifier = ">=2.3" },
     { name = "openhands-agent-server", git = "https://github.com/andyqioe/software-agent-sdk?subdirectory=openhands-agent-server&rev=5656d793b2bed7e598c5a24d97a2c4bc222254fb" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=9" },
