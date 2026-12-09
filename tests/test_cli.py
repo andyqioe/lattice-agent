@@ -1,5 +1,5 @@
-"""The CLI refuses settings that would send traces outside the collector or that
-Langfuse refuses."""
+"""The CLI refuses settings that would send traces outside the collector, that
+Langfuse refuses, or that mcpfs cannot mount."""
 
 from __future__ import annotations
 
@@ -32,8 +32,19 @@ def test_run_refuses_an_environment_that_langfuse_refuses(tmp_path: Path) -> Non
     assert run.stdout == ""
 
 
+def test_run_refuses_mcp_config(tmp_path: Path) -> None:
+    config = tmp_path / "mcp.json"
+    config.write_text('{"mcpServers": {"docs": {"url": "https://x", "env": {}}}}')
+
+    run = _run_cli(tmp_path, {}, "--mcp-config", str(config))
+
+    assert run.returncode == 2
+    assert "is not a valid MCP config" in run.stderr
+    assert run.stdout == ""
+
+
 def _run_cli(
-    workspace: Path, settings: dict[str, str]
+    workspace: Path, settings: dict[str, str], *options: str
 ) -> subprocess.CompletedProcess[str]:
     """Runs a task with the settings, and an LLM URL that nothing listens on.
 
@@ -46,7 +57,7 @@ def _run_cli(
         **settings,
     }
     return subprocess.run(
-        [str(CLI), "run", "say hi", "--workspace", str(workspace)],
+        [str(CLI), "run", "say hi", "--workspace", str(workspace), *options],
         env=env,
         capture_output=True,
         text=True,

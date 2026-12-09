@@ -140,6 +140,52 @@ Run the agent.
 lattice-agent run "Add a README to this project." --workspace ~/code/demo --user-id andy
 ```
 
+## Mount MCP servers with mcpfs
+
+`lattice-agent run` can mount MCP servers as files with [mcpfs](https://github.com/andyqioe/mcpfs).
+Each MCP tool is then a command that the agent runs in its terminal.
+The harness mounts the servers before the agent starts, and it unmounts them after the agent stops.
+It also unmounts them when Ctrl-C or SIGTERM stops the run.
+
+mcpfs needs Linux with FUSE 3 (`fusermount3`).
+Build mcpfs from the branch `integrate/partial-mount-and-timeouts`, and add its binaries to `PATH`.
+
+```bash
+git clone -b integrate/partial-mount-and-timeouts https://github.com/andyqioe/mcpfs
+cargo build --manifest-path mcpfs/Cargo.toml --workspace --locked --release
+export PATH="$PWD/mcpfs/target/release:$PATH"
+```
+
+Write the servers to a JSON file, in the `mcpServers` format of other MCP clients.
+
+```json
+{
+  "mcpServers": {
+    "dummy": {"command": ".venv/bin/python", "args": ["tests/mcpfs/dummy_server.py"]},
+    "docs": {"url": "https://developers.openai.com/mcp", "timeout_s": 30}
+  }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `command`, `args` | A local server. mcpfs starts it and talks to it on stdio. |
+| `url` | A Streamable HTTP server |
+| `timeout_s` | The time limit of a tool call or a resource read, in seconds. The default is 5. |
+
+Run the agent with the file.
+
+```bash
+lattice-agent run "Add 2 and 3 with the MCP tools." --mcp-config mcp.json --mcp-mount /tmp/mcp
+```
+
+- The mount is at `--mcp-mount`. Without `--mcp-mount`, the mount is in a new temporary directory.
+- The system prompt tells the agent where the mount is, and how to find, read and run the tools.
+- Each server has a directory, `SERVER/tools`. The directory `tools` holds the tools of all the servers. When two servers have a tool with the same name, the name in `tools` starts with the server name: `tools/SERVER:NAME`.
+- When a server does not start, the other servers stay mounted, and `SERVER/error.txt` tells why. When no server starts, the command exits with code 2 and does not start the agent.
+- A run that stops with SIGKILL cannot unmount. To remove the mount, run `fusermount3 -u -z DIRECTORY`.
+- `lattice-agent canvas` does not mount MCP servers.
+
 ## Chat with the agent
 
 Start the stack first.
@@ -214,6 +260,14 @@ Each test reads the traces back from the Langfuse API.
   One chat uses the OpenHands agent with a mock LLM.
   The other chat uses an ACP agent with a fake ACP server, as a chat with Claude Code does.
 - One test sends spans to the collector and checks which spans the collector drops.
+
+The mcpfs tests in `tests/mcpfs` do not need the stack.
+They mount `tests/mcpfs/dummy_server.py`, an MCP server with 50 tools, and they run the CLI with a mock LLM.
+They need Linux with FUSE 3 and `mcpfs-fusefs` on `PATH`. Without these, for example on macOS, the tests skip.
+
+```bash
+uv run pytest -m mcpfs -rs
+```
 
 The tests set `LANGFUSE_TRACING_ENVIRONMENT` to `e2e`, so Langfuse files the test traces under the environment `e2e`.
 To hide the test traces in Langfuse, clear `e2e` in the Environment filter.

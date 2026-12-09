@@ -12,14 +12,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from openhands.sdk import LLM, Conversation
+from openhands.sdk import LLM, Agent, AgentContext, Conversation
 from openhands.sdk.conversation import get_agent_final_response
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.observability import observe
 from openhands.tools.preset.default import get_default_agent
 from pydantic import SecretStr
 
-from lattice_agent import tracing
+from lattice_agent import mcpfs, tracing
 
 # The root span of every run. The collector types it as an agent in Langfuse.
 _TRACE_NAME = "lattice-agent"
@@ -69,12 +69,17 @@ def run_task(
     llm: LLM,
     user_id: str | None,
     metadata: Mapping[str, str],
+    mcp_root: Path | None = None,
 ) -> RunOutcome:
     """Runs the agent on task until it finishes or stops.
 
     The run is one trace. Its root span has the task as input and the outcome as
     output, and the session id is the conversation id. Every span of the trace
     carries the metadata.
+
+    Args:
+        mcp_root: Where mcpfs mounts the MCP servers, if it does. The system
+            prompt then tells the agent how to use the MCP tools in the mount.
     """
     conversation_id = uuid.uuid4()
     traced_run = observe(
@@ -84,9 +89,9 @@ def run_task(
         tags=[tracing.HARNESS_TAG],
         metadata=dict(metadata),
         # The trace input is the task, and the output is the RunOutcome.
-        ignore_inputs=["workspace", "llm", "user_id", "conversation_id"],
+        ignore_inputs=["workspace", "llm", "user_id", "conversation_id", "mcp_root"],
     )(_run_conversation)
-    return traced_run(task, workspace, llm, user_id, conversation_id)
+    return traced_run(task, workspace, llm, user_id, conversation_id, mcp_root)
 
 
 def _run_conversation(
@@ -95,8 +100,9 @@ def _run_conversation(
     llm: LLM,
     user_id: str | None,
     conversation_id: uuid.UUID,
+    mcp_root: Path | None,
 ) -> RunOutcome:
-    agent = get_default_agent(llm=llm, cli_mode=True)
+    agent = _build_agent(llm, mcp_root)
     conversation = Conversation(
         agent=agent,
         workspace=str(workspace),
@@ -114,3 +120,11 @@ def _run_conversation(
         )
     finally:
         conversation.close()
+
+
+def _build_agent(llm: LLM, mcp_root: Path | None) -> Agent:
+    agent = get_default_agent(llm=llm, cli_mode=True)
+    if mcp_root is None:
+        return agent
+    context = AgentContext(system_message_suffix=mcpfs.describe_mount(mcp_root))
+    return agent.model_copy(update={"agent_context": context})
