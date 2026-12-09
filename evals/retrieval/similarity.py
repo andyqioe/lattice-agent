@@ -84,6 +84,11 @@ def tokenize(text: str) -> list[str]:
     return _WORD.findall(text.casefold())
 
 
+def tool_words(tool: Tool) -> list[str]:
+    """Returns the words of the tool name and description, as evaluate.py does."""
+    return tokenize(f"{tool.name} {tool.description}")
+
+
 def score_pairs(tools: Sequence[Tool]) -> dict[tuple[str, str], float]:
     """Returns the score of each pair of tools, in both orders of the pair."""
     vectors = _weigh_words(tools)
@@ -162,11 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _weigh_words(tools: Sequence[Tool]) -> dict[str, dict[str, float]]:
     """Returns the unit TF-IDF vector of each tool, by tool name."""
     counts = {
-        tool.name: Counter(
-            word
-            for word in tokenize(f"{tool.name} {tool.description}")
-            if word not in STOP_WORDS
-        )
+        tool.name: Counter(word for word in tool_words(tool) if word not in STOP_WORDS)
         for tool in tools
     }
     tool_counts = Counter(word for words in counts.values() for word in words)
