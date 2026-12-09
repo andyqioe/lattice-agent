@@ -6,10 +6,14 @@ import argparse
 import contextlib
 import getpass
 import os
+import signal
 import sys
+import tempfile
 from pathlib import Path
+from types import FrameType
+from typing import NoReturn
 
-from lattice_agent import canvas, tracing
+from lattice_agent import canvas, mcpfs, tracing
 
 _EXIT_FINISHED = 0
 _EXIT_STOPPED = 1
@@ -37,6 +41,17 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="directory the agent works in (default: current directory)",
     )
     run.add_argument("--user-id", help="user to record on the trace")
+    run.add_argument(
+        "--mcp-config",
+        type=Path,
+        help="JSON file with mcpServers to mount with mcpfs while the agent runs",
+    )
+    run.add_argument(
+        "--mcp-mount",
+        type=Path,
+        help="directory to mount the MCP servers at, with --mcp-config "
+        "(default: a new temporary directory)",
+    )
     run.set_defaults(handler=_run)
     chat = commands.add_parser(
         "canvas", help="chat with the agent in Agent Canvas, the OpenHands UI"
@@ -68,17 +83,47 @@ def _run(args: argparse.Namespace) -> int:
     try:
         llm = harness.load_llm(os.environ)
         metadata = tracing.read_metadata(os.environ)
-    except (harness.HarnessError, tracing.TracingError) as error:
+        servers = mcpfs.load_config(args.mcp_config) if args.mcp_config else {}
+    except (harness.HarnessError, tracing.TracingError, mcpfs.McpfsError) as error:
         return _fail(str(error))
+    # A stop request then unwinds the run as Ctrl-C does, so the MCP servers
+    # unmount before the process exits.
+    signal.signal(signal.SIGTERM, _exit_on_signal)
     # stdout carries only the outcome, so that callers can parse it.
     # The agent prints its progress to stdout, so the CLI sends it to stderr.
-    with contextlib.redirect_stdout(sys.stderr):
+    with contextlib.redirect_stdout(sys.stderr), contextlib.ExitStack() as stack:
+        try:
+            mcp_root = _mount_servers(stack, servers, args.mcp_mount)
+        except mcpfs.McpfsError as error:
+            return _fail(str(error))
         outcome = harness.run_task(
-            args.task, args.workspace.resolve(), llm, args.user_id, metadata
+            args.task, args.workspace.resolve(), llm, args.user_id, metadata, mcp_root
         )
         tracing.flush()
     print(outcome.to_json())
     return _EXIT_FINISHED if outcome.is_finished else _EXIT_STOPPED
+
+
+def _mount_servers(
+    stack: contextlib.ExitStack,
+    servers: dict[str, mcpfs.Server],
+    mountpoint: Path | None,
+) -> Path | None:
+    """Mounts the MCP servers until the stack closes, and returns the mount root."""
+    if not servers:
+        return None
+    if mountpoint is None:
+        temp_dir = tempfile.TemporaryDirectory(
+            prefix="lattice-mcp-", ignore_cleanup_errors=True
+        )
+        mountpoint = Path(stack.enter_context(temp_dir))
+    root = mountpoint.absolute()
+    stack.enter_context(mcpfs.mount(servers, root))
+    return root
+
+
+def _exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
+    raise SystemExit(128 + signum)
 
 
 def _canvas(args: argparse.Namespace) -> int:
