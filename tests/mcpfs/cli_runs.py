@@ -17,6 +17,8 @@ from lattice_agent.mcp_config import Server
 CLI: Final = Path(sys.executable).parent / "lattice-agent"
 WAIT_TIMEOUT_S: Final = 120.0
 FINISH: Final = ToolCall("finish", {"message": "done"})
+# The environment variables of tracing and the LLM, which a CLI run sets itself.
+_OWN_PREFIXES: Final = ("OTEL_", "LMNR_", "LLM_")
 
 # Starts a scripted LLM that the test stops when it ends.
 type StartLLM = Callable[[list[ToolCall]], MockLLM]
@@ -59,10 +61,28 @@ def start_cli(
     stderr goes to a file. A process that the run leaves behind can keep the
     file open, and the test still sees the run end.
     """
+    workspace = make_workspace(tmp_path)
+    command = [str(CLI), "run", "Use the MCP tools.", "--workspace", str(workspace)]
+    with (tmp_path / "stderr.txt").open("w") as stderr:
+        return subprocess.Popen(
+            [*command, *map(str, options)],
+            env=make_env(llm, **env),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+        )
+
+
+def make_env(llm: MockLLM, **env: str | Path) -> dict[str, str]:
+    """Returns the environment of a CLI run with the scripted LLM.
+
+    It leaves out the tracing and LLM settings of the test process.
+    """
     base = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("OTEL_", "LMNR_", "LLM_"))
+        if not key.startswith(_OWN_PREFIXES)
     }
     settings = {
         "LLM_MODEL": "openai/gpt-4o-mini",
@@ -70,17 +90,7 @@ def start_cli(
         "LLM_BASE_URL": llm.base_url,
         **{key: str(value) for key, value in env.items()},
     }
-    workspace = make_workspace(tmp_path)
-    command = [str(CLI), "run", "Use the MCP tools.", "--workspace", str(workspace)]
-    with (tmp_path / "stderr.txt").open("w") as stderr:
-        return subprocess.Popen(
-            [*command, *map(str, options)],
-            env=base | settings,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=stderr,
-            text=True,
-        )
+    return base | settings
 
 
 def read_stderr(tmp_path: Path) -> str:

@@ -1,10 +1,12 @@
 """A mock MCP server that serves real tool names and descriptions from the
 catalog of the retrieval eval, and logs each tool call.
 
-    python evals/retrieval/mock_server.py --call-log PATH [--server NAME]
+    python evals/retrieval/mock_server.py --call-log PATH [--catalog-server NAME]
 
-With --server, the mock serves the tools of one server of the catalog, under
-the name of that server. Without --server, it serves all the tools. Each tool
+With --catalog-server, the mock serves the tools of one server of the catalog,
+under the name of that server. Without it, the mock serves all the tools. The
+option is not named --server, because mcpfs reads --server in the arguments of
+a server as the start of the next server. Each tool
 keeps its name, description, and input schema from the catalog. A call runs no
 real service: it accepts any arguments, and every tool gives the same reply.
 
@@ -85,7 +87,8 @@ def main() -> None:
         help="the catalog file (default: catalog.json next to this script)",
     )
     parser.add_argument(
-        "--server", help="the catalog server to serve (default: all the servers)"
+        "--catalog-server",
+        help="the catalog server to serve (default: all the servers)",
     )
     parser.add_argument(
         "--call-log",
@@ -95,10 +98,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     try:
-        tools = load_tools(args.catalog, args.server)
+        tools = load_tools(args.catalog, args.catalog_server)
     except ValueError as error:
         parser.error(str(error))
-    server = build_server(tools, args.server or CATALOG_NAME, args.call_log)
+    server = build_server(tools, args.catalog_server or CATALOG_NAME, args.call_log)
     asyncio.run(_serve(server))
 
 

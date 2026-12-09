@@ -24,7 +24,9 @@ _SCRIPT: Final = Path(mock_server.__file__)
 
 
 def test_list_one_server(tmp_path: Path) -> None:
-    server = _start("--server", "elasticache", "--call-log", tmp_path / "calls.jsonl")
+    server = _start(
+        "--catalog-server", "elasticache", "--call-log", tmp_path / "calls.jsonl"
+    )
 
     tools = asyncio.run(_list_tools(server))
 
@@ -45,7 +47,7 @@ def test_list_all_servers(tmp_path: Path) -> None:
 def test_call_logs(tmp_path: Path) -> None:
     """A call with any arguments gets the fixed reply and adds one log line."""
     call_log = tmp_path / "calls.jsonl"
-    server = _start("--server", "elasticache", "--call-log", call_log)
+    server = _start("--catalog-server", "elasticache", "--call-log", call_log)
     arguments = {"source_type": "cache-cluster", "extra": [1, "two"]}
 
     result = asyncio.run(_call_tool(server, "describe-events", arguments))
@@ -69,7 +71,7 @@ def test_call_logs(tmp_path: Path) -> None:
 def test_call_other_server_tool(tmp_path: Path) -> None:
     """A tool of another server is unknown, and the call log stays empty."""
     call_log = tmp_path / "calls.jsonl"
-    server = _start("--server", "elasticache", "--call-log", call_log)
+    server = _start("--catalog-server", "elasticache", "--call-log", call_log)
 
     result = asyncio.run(_call_tool(server, "manage_aws_glue_tables", {}))
 
@@ -79,7 +81,14 @@ def test_call_other_server_tool(tmp_path: Path) -> None:
 
 def test_unknown_server(tmp_path: Path) -> None:
     run = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--server", "nope", "--call-log", "x.jsonl"],
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--catalog-server",
+            "nope",
+            "--call-log",
+            "x.jsonl",
+        ],
         cwd=tmp_path,
         capture_output=True,
         text=True,
