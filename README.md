@@ -318,6 +318,9 @@ The tests of the native mode need no FUSE.
 uv run pytest tests/mcpfs -rs
 ```
 
+The tests in `tests/evals` check the tool retrieval eval in `evals/retrieval`.
+Its [README](evals/retrieval/README.md) tells how to run the eval.
+
 The tests set `LANGFUSE_TRACING_ENVIRONMENT` to `e2e`, so Langfuse files the test traces under the environment `e2e`.
 To hide the test traces in Langfuse, clear `e2e` in the Environment filter.
 

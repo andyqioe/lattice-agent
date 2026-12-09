@@ -392,6 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     budget = Budget(args.max_cost_usd, results)
     print(f"run: {len(todo)} of {len(episodes)} episodes to run", file=sys.stderr)
     run_one = partial(run_episode, settings=settings, env=env)
+    args.results.parent.mkdir(parents=True, exist_ok=True)
     with args.results.open("a") as output:
         run_all(todo, run_one, partial(_save, output), args.workers, budget)
     return _report_end(load_results(args.results), episodes, budget)
