@@ -1,5 +1,5 @@
 """The CLI refuses settings that would send traces outside the collector, that
-Langfuse refuses, or that mcpfs cannot mount."""
+Langfuse refuses, or that the MCP modes cannot use."""
 
 from __future__ import annotations
 
@@ -40,6 +40,53 @@ def test_run_refuses_mcp_config(tmp_path: Path) -> None:
 
     assert run.returncode == 2
     assert "is not a valid MCP config" in run.stderr
+    assert run.stdout == ""
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [
+        (
+            ["--mcp-mode", "native", "--mcp-search", "semantic"],
+            "--mcp-search and --mcp-mount work only with --mcp-mode mcpfs",
+        ),
+        (
+            ["--mcp-mode", "native", "--mcp-mount", "/tmp/mcp"],
+            "--mcp-search and --mcp-mount work only with --mcp-mode mcpfs",
+        ),
+        (
+            ["--mcp-mode", "fuse"],
+            "invalid choice: 'fuse' (choose from 'mcpfs', 'native')",
+        ),
+        (
+            ["--mcp-search", "fuzzy"],
+            "invalid choice: 'fuzzy' (choose from 'literal', 'semantic')",
+        ),
+        (
+            ["--max-steps", "0"],
+            "argument --max-steps: expected a whole number of 1 or more, got '0'",
+        ),
+        (
+            ["--max-steps", "ten"],
+            "argument --max-steps: expected a whole number of 1 or more, got 'ten'",
+        ),
+    ],
+    ids=[
+        "native-search",
+        "native-mount",
+        "unknown-mode",
+        "unknown-search",
+        "zero-steps",
+        "word-steps",
+    ],
+)
+def test_run_refuses_mcp_options(
+    tmp_path: Path, options: list[str], error: str
+) -> None:
+    run = _run_cli(tmp_path, {}, *options)
+
+    assert run.returncode == 2
+    assert error in run.stderr
     assert run.stdout == ""
 
 

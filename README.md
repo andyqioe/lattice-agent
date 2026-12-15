@@ -140,21 +140,18 @@ Run the agent.
 lattice-agent run "Add a README to this project." --workspace ~/code/demo --user-id andy
 ```
 
-## Mount MCP servers with mcpfs
+The agent stops after 500 steps, the OpenHands limit. Each step is one LLM call.
+To set a different limit, use `--max-steps`.
 
-`lattice-agent run` can mount MCP servers as files with [mcpfs](https://github.com/andyqioe/mcpfs).
-Each MCP tool is then a command that the agent runs in its terminal.
-The harness mounts the servers before the agent starts, and it unmounts them after the agent stops.
-It also unmounts them when Ctrl-C, SIGTERM, or SIGKILL stops the run.
+## Use MCP servers
 
-mcpfs needs Linux with FUSE 3 (`fusermount3`), and the harness needs `setpriv` from util-linux 2.33 or later.
-Build mcpfs from the branch `integrate/partial-mount-and-timeouts`, and add its binaries to `PATH`.
+`lattice-agent run --mcp-config mcp.json` gives the agent the MCP servers of a config file.
+`--mcp-mode` selects how the agent reaches the servers.
 
-```bash
-git clone -b integrate/partial-mount-and-timeouts https://github.com/andyqioe/mcpfs
-cargo build --manifest-path mcpfs/Cargo.toml --workspace --locked --release
-export PATH="$PWD/mcpfs/target/release:$PATH"
-```
+| `--mcp-mode` | How the agent reaches the servers |
+| --- | --- |
+| `mcpfs` (default) | [mcpfs](https://github.com/andyqioe/mcpfs) mounts the servers as files. The agent finds and runs the tools with its terminal. |
+| `native` | The agent connects to the servers as an MCP client. Every LLM request lists all the tools of all the servers. With more than one server, each tool name starts with the server name: `SERVER_TOOL`. |
 
 Write the servers to a JSON file, in the `mcpServers` format of other MCP clients.
 
@@ -176,11 +173,37 @@ Write the servers to a JSON file, in the `mcpServers` format of other MCP client
 Run the agent with the file.
 
 ```bash
+lattice-agent run "Add 2 and 3 with the MCP tools." --mcp-config mcp.json --mcp-mode native
+```
+
+In native mode, OpenHands starts the servers before the first step, and it stops them after the run.
+
+### Mount MCP servers with mcpfs
+
+In mcpfs mode, each MCP tool is a command that the agent runs in its terminal.
+The harness mounts the servers before the agent starts, and it unmounts them after the agent stops.
+It also unmounts them when Ctrl-C, SIGTERM, or SIGKILL stops the run.
+
+mcpfs needs Linux with FUSE 3 (`fusermount3`), and the harness needs `setpriv` from util-linux 2.33 or later.
+Build mcpfs from the branch `integrate/partial-mount-and-timeouts`, and add its binaries to `PATH`.
+
+```bash
+git clone -b integrate/partial-mount-and-timeouts https://github.com/andyqioe/mcpfs
+cargo build --manifest-path mcpfs/Cargo.toml --workspace --locked --release
+export PATH="$PWD/mcpfs/target/release:$PATH"
+```
+
+```bash
 lattice-agent run "Add 2 and 3 with the MCP tools." --mcp-config mcp.json --mcp-mount /tmp/mcp
 ```
 
 - The mount is at `--mcp-mount`. Without `--mcp-mount`, the mount is in a new temporary directory.
 - The system prompt tells the agent where the mount is, and how to find, read and run the tools.
+- `--mcp-search` selects the tool search that the system prompt names.
+  `literal` (the default) lists the tools whose name or description holds the words.
+  `semantic` ranks the tools by meaning with a local embedding model, and shows the best 3.
+  The semantic search needs `MCPFS_SEMANTIC_PYTHON` and `MCPFS_SEMANTIC_MODEL` in the environment of the run (see the mcpfs README).
+- `--mcp-search` and `--mcp-mount` work only in mcpfs mode.
 - Each server has a directory, `SERVER/tools`. The directory `tools` holds the tools of all the servers. When two servers have a tool with the same name, the name in `tools` starts with the server name: `tools/SERVER:NAME`.
 - mcpfs logs to stderr each server that started, each server that failed and why, and the mount point when the mount is ready.
 - When a server does not start, the other servers stay mounted, and `SERVER/error.txt` tells why. When no server starts, the command exits with code 2 and does not start the agent. The error names the servers.
@@ -238,8 +261,31 @@ To send traces to a different Langfuse, change the exporter endpoint in `deploy/
 The harness writes the outcome of the run to stdout as one JSON object.
 
 ```json
-{"conversation_id": "5430afe8-5071-4470-b77d-11c1150cd2bc", "status": "finished", "answer": "..."}
+{
+  "conversation_id": "5430afe8-5071-4470-b77d-11c1150cd2bc",
+  "status": "finished",
+  "answer": "...",
+  "usage": {
+    "llm_calls": 4,
+    "input_tokens": 61234,
+    "cache_read_tokens": 45012,
+    "cache_write_tokens": 15890,
+    "output_tokens": 812,
+    "cost_usd": 0.0731
+  },
+  "commands": [
+    {"line": "/tmp/mcp/search --tools add", "output": "tools/add\n"},
+    {"line": "/tmp/mcp/tools/add --first 2 --second 3", "output": "{\"result\": 5}\n"}
+  ]
+}
 ```
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `finished`, or why the agent stopped: `error` (for example at `--max-steps`) or `stuck` |
+| `answer` | The last message of the agent |
+| `usage` | The LLM calls of the run and their tokens. `input_tokens` counts all prompt tokens, also the tokens that were read from or written to the prompt cache. `cost_usd` is the cost that the provider reports, or that LiteLLM calculates from its price list. It is 0 when neither knows the price of the model. |
+| `commands` | The terminal commands of the agent, in order. `line` is the command, and `output` is the output that the agent saw. `output` is empty when the run stopped before the command ended. |
 
 The agent progress and the logs go to stderr.
 The exit code tells the result.
@@ -247,7 +293,7 @@ The exit code tells the result.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The agent finished the task. |
-| 1 | The agent stopped before it finished, for example because of an error or the iteration limit. |
+| 1 | The agent stopped before it finished, for example because of an error or the step limit. |
 | 2 | The settings are not correct. The harness did not start the agent. |
 
 `lattice-agent canvas` also exits with 2 when it cannot start Agent Canvas.
@@ -263,13 +309,17 @@ Each test reads the traces back from the Langfuse API.
   The other chat uses an ACP agent with a fake ACP server, as a chat with Claude Code does.
 - One test sends spans to the collector and checks which spans the collector drops.
 
-The mcpfs tests in `tests/mcpfs` do not need the stack.
-They mount `tests/mcpfs/dummy_server.py`, an MCP server with 50 tools, and they run the CLI with a mock LLM.
-They need Linux with FUSE 3 and `mcpfs-fusefs` on `PATH`. Without these, for example on macOS, the tests skip.
+The MCP tests in `tests/mcpfs` do not need the stack.
+They use `tests/mcpfs/dummy_server.py`, an MCP server with 50 tools, and they run the CLI with a mock LLM.
+The tests that mount need Linux with FUSE 3 and `mcpfs-fusefs` on `PATH`. Without these, for example on macOS, these tests skip.
+The tests of the native mode need no FUSE.
 
 ```bash
-uv run pytest -m mcpfs -rs
+uv run pytest tests/mcpfs -rs
 ```
+
+The tests in `tests/evals` check the tool retrieval eval in `evals/retrieval`.
+Its [README](evals/retrieval/README.md) tells how to run the eval.
 
 The tests set `LANGFUSE_TRACING_ENVIRONMENT` to `e2e`, so Langfuse files the test traces under the environment `e2e`.
 To hide the test traces in Langfuse, clear `e2e` in the Environment filter.

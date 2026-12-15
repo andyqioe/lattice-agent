@@ -1,0 +1,190 @@
+{
+  "servers": {
+    "dataproc": {
+      "project": "awslabs.aws-dataprocessing-mcp-server",
+      "version": "0.2.4",
+      "sha256": "66f138bfb709def8f7792f96eb3efda934efcb51a8bccb1782584a35cae57d88",
+      "license": "Apache-2.0",
+      "tools": {
+        "manage_aws_athena_query_executions": "awslabs/aws_dataprocessing_mcp_server/handlers/athena/athena_query_handler.py",
+        "manage_aws_athena_named_queries": "awslabs/aws_dataprocessing_mcp_server/handlers/athena/athena_query_handler.py",
+        "create_data_processing_role": "awslabs/aws_dataprocessing_mcp_server/handlers/commons/common_resource_handler.py",
+        "manage_aws_glue_databases": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/data_catalog_handler.py",
+        "manage_aws_glue_tables": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/data_catalog_handler.py",
+        "manage_aws_glue_sessions": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/interactive_sessions_handler.py",
+        "manage_aws_glue_statements": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/interactive_sessions_handler.py",
+        "manage_aws_glue_workflows": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/worklows_handler.py",
+        "manage_aws_glue_triggers": "awslabs/aws_dataprocessing_mcp_server/handlers/glue/worklows_handler.py"
+      }
+    },
+    "eks": {
+      "project": "awslabs.eks-mcp-server",
+      "version": "0.2.5",
+      "sha256": "09e1056d6432a15f36d10aa542c363f065376ea57988cdaa59121b6d277d2671",
+      "license": "Apache-2.0",
+      "tools": {
+        "get_cloudwatch_logs": "awslabs/eks_mcp_server/cloudwatch_handler.py",
+        "add_inline_policy": "awslabs/eks_mcp_server/iam_handler.py",
+        "get_eks_insights": "awslabs/eks_mcp_server/insights_handler.py",
+        "manage_k8s_resource": "awslabs/eks_mcp_server/k8s_handler.py"
+      }
+    },
+    "dynamodb": {
+      "project": "awslabs.dynamodb-mcp-server",
+      "version": "2.1.11",
+      "sha256": "fba08b5ff50feacf6222f286122eb78124eba91b0e525b6166c3cc9b4d38eadd",
+      "license": "Apache-2.0",
+      "tools": {
+        "dynamodb_data_model_schema_validator": "awslabs/dynamodb_mcp_server/server.py",
+        "dynamodb_data_model_validation": "awslabs/dynamodb_mcp_server/server.py",
+        "compute_performances_and_costs": "awslabs/dynamodb_mcp_server/server.py",
+        "generate_resources": "awslabs/dynamodb_mcp_server/server.py"
+      }
+    },
+    "cloudwatch": {
+      "project": "awslabs.cloudwatch-mcp-server",
+      "version": "0.3.2",
+      "sha256": "06b874775f9074794ef7e3a8d26e41d0fe00d2453d2eb534d9cdebf696bda1b4",
+      "license": "Apache-2.0",
+      "tools": {
+        "get_recommended_metric_alarms": "awslabs/cloudwatch_mcp_server/cloudwatch_metrics/tools.py",
+        "analyze_metric": "awslabs/cloudwatch_mcp_server/cloudwatch_metrics/tools.py"
+      }
+    },
+    "ecs": {
+      "project": "awslabs.ecs-mcp-server",
+      "version": "0.1.39",
+      "sha256": "1b3a0547eba2827ba22a7a90f09e70c4e9d01b92e8a90b7972d85148eb1c8861",
+      "license": "Apache-2.0",
+      "tools": {
+        "validate_ecs_express_mode_prerequisites": "awslabs/ecs_mcp_server/modules/express.py",
+        "delete_app": "awslabs/ecs_mcp_server/modules/express.py"
+      }
+    },
+    "elasticache": {
+      "project": "awslabs.elasticache-mcp-server",
+      "version": "0.2.4",
+      "sha256": "0910677c1213cad312a418addac218151e1d0b3480cd7ae107e4745e0b0931a0",
+      "license": "Apache-2.0",
+      "tools": {
+        "describe-cache-engine-versions": "awslabs/elasticache_mcp_server/tools/misc/describe_cache_engine_versions.py",
+        "describe-events": "awslabs/elasticache_mcp_server/tools/misc/describe_events.py",
+        "create-serverless-cache": "awslabs/elasticache_mcp_server/tools/serverless/create.py"
+      }
+    },
+    "awsdocs": {
+      "project": "awslabs.aws-documentation-mcp-server",
+      "version": "1.2.8",
+      "sha256": "8a7925c2f7596f4c4feacbb4e054bc0e9df57fc7056fbaad13d64d7248b4c1e4",
+      "license": "Apache-2.0",
+      "tools": {
+        "read_documentation": "awslabs/aws_documentation_mcp_server/server_aws.py",
+        "recommend": "awslabs/aws_documentation_mcp_server/server_aws.py"
+      }
+    },
+    "serverless": {
+      "project": "awslabs.aws-serverless-mcp-server",
+      "version": "0.2.4",
+      "sha256": "06d80b959694ba8898d1521ec8ac987d32b1aa9ff89150f8bd1ffd76bb377b41",
+      "license": "Apache-2.0",
+      "tools": {
+        "sam_build": "awslabs/aws_serverless_mcp_server/tools/sam/sam_build.py",
+        "describe_schema": "awslabs/aws_serverless_mcp_server/tools/schemas/describe_schema.py"
+      }
+    },
+    "s3tables": {
+      "project": "awslabs.s3-tables-mcp-server",
+      "version": "0.1.2",
+      "sha256": "e33cd0ee56a392782bb11cd25170272a189775ac6cd00d29245c1702be095186",
+      "license": "Apache-2.0",
+      "tools": {
+        "import_parquet_to_table": "awslabs/s3_tables_mcp_server/server.py",
+        "get_bucket_metadata_config": "awslabs/s3_tables_mcp_server/server.py"
+      }
+    },
+    "qindex": {
+      "project": "awslabs.amazon-qindex-mcp-server",
+      "version": "0.1.2",
+      "sha256": "59a1a3a60149e112a10ca923b70ec2aeffb6558647b3b50f75dba2b22d17b16d",
+      "license": "Apache-2.0",
+      "tools": {
+        "SearchRelevantContent": "awslabs/amazon_qindex_mcp_server/server.py"
+      }
+    },
+    "dsql": {
+      "project": "awslabs.aurora-dsql-mcp-server",
+      "version": "1.1.6",
+      "sha256": "734d15adfad07ad5034b95dd99f3298ff9ad159e0d9d9e15dcd51d5dcf98138b",
+      "license": "Apache-2.0",
+      "tools": {
+        "transact": "awslabs/aurora_dsql_mcp_server/server.py"
+      }
+    },
+    "bedrockkb": {
+      "project": "awslabs.bedrock-kb-retrieval-mcp-server",
+      "version": "1.1.3",
+      "sha256": "2b02104ea3930894e2061e070725e76388a565ce2f230f04ab6b6d5286b97e92",
+      "license": "Apache-2.0",
+      "tools": {
+        "AgenticQueryKnowledgeBases": "awslabs/bedrock_kb_retrieval_mcp_server/server.py"
+      }
+    },
+    "billing": {
+      "project": "awslabs.billing-cost-management-mcp-server",
+      "version": "0.0.48",
+      "sha256": "52f8c1b8952940733a0fd5361ed0e303c61526301fe7ecde98ccb29a331e3d91",
+      "license": "Apache-2.0",
+      "tools": {
+        "get-billing-view": "awslabs/billing_cost_management_mcp_server/tools/bvs_tools.py"
+      }
+    },
+    "workspace": {
+      "project": "workspace-mcp",
+      "version": "2.10.0",
+      "sha256": "2669e9d28e805e769db1f46f4ef475d047cf59a1db204b6e5d957920ee3a3fa3",
+      "license": "MIT",
+      "tools": {
+        "manage_script_trigger": "gappsscript/apps_script_tools.py",
+        "manage_calendar": "gcalendar/calendar_tools.py",
+        "create_table_with_data": "gdocs/docs_tools.py",
+        "debug_table_structure": "gdocs/docs_tools.py",
+        "get_drive_file_content": "gdrive/drive_tools.py",
+        "get_drive_file_download_url": "gdrive/drive_tools.py",
+        "manage_drive_access": "gdrive/drive_tools.py",
+        "get_gmail_attachment_content": "gmail/gmail_tools.py",
+        "manage_gmail_filter": "gmail/gmail_tools.py",
+        "batch_modify_gmail_message_labels": "gmail/gmail_tools.py",
+        "read_sheet_values": "gsheets/sheets_tools.py",
+        "manage_conditional_formatting": "gsheets/sheets_tools.py",
+        "render_page_to_image": "gslides/slides_tools.py"
+      }
+    },
+    "atlassian": {
+      "project": "mcp-atlassian",
+      "version": "0.24.9",
+      "sha256": "72d5ffdfa4ace8c4fb6dbfcbb6eb44d3c0991f4cc34fecdaf1e97b01baaf387c",
+      "license": "MIT",
+      "tools": {
+        "update_proforma_form_answers": "mcp_atlassian/servers/jira.py"
+      }
+    },
+    "elevenlabs": {
+      "project": "elevenlabs-mcp",
+      "version": "0.12.2",
+      "sha256": "91818f25eb5134925fdd50217d4ab9597b5cc18227a769c22123387e036b96e1",
+      "license": "MIT",
+      "tools": {
+        "create_agent": "elevenlabs_mcp/server.py"
+      }
+    },
+    "minimax": {
+      "project": "minimax-mcp",
+      "version": "0.0.20",
+      "sha256": "637a39be924877ad5d51f1da025cce875c3cb35a3853cad1c65a4a6de88f935f",
+      "license": "MIT",
+      "tools": {
+        "generate_video": "minimax_mcp/server.py"
+      }
+    }
+  }
+}

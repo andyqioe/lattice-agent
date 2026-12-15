@@ -1,0 +1,530 @@
+[
+  {
+    "id": "verbatim-docs", "group": "verbatim", "expected": "tools/read_documentation", "decoys": ["tools/recommend"],
+    "query": "Fetch and convert an AWS documentation page to markdown format."
+  },
+  {
+    "id": "verbatim-schema", "group": "verbatim", "expected": "tools/dynamodb_data_model_schema_validator", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "Validates a schema.json file - the structured JSON representation of your DynamoDB data model."
+  },
+  {
+    "id": "verbatim-import", "group": "verbatim", "expected": "tools/import_parquet_to_table", "decoys": ["tools/get_bucket_metadata_config"],
+    "query": "The tool will validate the schema before attempting to import the data."
+  },
+  {
+    "id": "verbatim-named-queries", "group": "verbatim", "expected": "tools/manage_aws_athena_named_queries", "decoys": ["tools/manage_aws_athena_query_executions"],
+    "query": "Manage saved SQL queries in AWS Athena."
+  },
+  {
+    "id": "verbatim-sessions", "group": "verbatim", "expected": "tools/manage_aws_glue_sessions", "decoys": ["tools/manage_aws_glue_statements"],
+    "query": "Manage AWS Glue Interactive Sessions for running Spark and Ray workloads."
+  },
+  {
+    "id": "verbatim-insights", "group": "verbatim", "expected": "tools/get_eks_insights", "decoys": ["tools/get_cloudwatch_logs"],
+    "query": "Get EKS Insights for cluster configuration and upgrade readiness."
+  },
+  {
+    "id": "verbatim-sam", "group": "verbatim", "expected": "tools/sam_build", "decoys": [],
+    "query": "Builds a serverless application using AWS SAM (Serverless Application Model) CLI."
+  },
+  {
+    "id": "verbatim-sheet", "group": "verbatim", "expected": "tools/read_sheet_values", "decoys": ["tools/manage_conditional_formatting"],
+    "query": "Reads values from a specific range in a Google Sheet"
+  },
+  {
+    "id": "verbatim-slide", "group": "verbatim", "expected": "tools/render_page_to_image", "decoys": ["tools/get_drive_file_content"],
+    "query": "Render a slide (or any page, including notes pages) to an image and return it as image content"
+  },
+  {
+    "id": "verbatim-video", "group": "verbatim", "expected": "tools/generate_video", "decoys": ["tools/create_agent"],
+    "query": "Generate a video from a prompt."
+  },
+  {
+    "id": "close-runtime-validation", "group": "close", "expected": "tools/dynamodb_data_model_validation", "decoys": ["tools/dynamodb_data_model_schema_validator", "tools/generate_resources"],
+    "query": "I have finished the DynamoDB design. Please spin up DynamoDB Local, insert the sample items, and execute our access patterns so I can see which ones really work."
+  },
+  {
+    "id": "close-infrastructure", "group": "close", "expected": "tools/generate_resources", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "Our DynamoDB model has passed validation. I need a CDK application for provisioning its tables and secondary indexes from that JSON file."
+  },
+  {
+    "id": "close-bucket-config", "group": "close", "expected": "tools/get_bucket_metadata_config", "decoys": ["tools/import_parquet_to_table"],
+    "query": "Which S3 metadata table tracks the objects in my general purpose bucket? I need its table ARN and namespace for the reporting team."
+  },
+  {
+    "id": "close-versions", "group": "close", "expected": "tools/describe-cache-engine-versions", "decoys": ["tools/describe-events"],
+    "query": "Our team is planning a Redis upgrade. Please list the engine versions available for our cache parameter group family."
+  },
+  {
+    "id": "close-athena-run", "group": "close", "expected": "tools/manage_aws_athena_query_executions", "decoys": ["tools/manage_aws_athena_named_queries", "tools/transact"],
+    "query": "Run this SQL in our Athena primary workgroup and give me the result rows: SELECT region, COUNT(*) FROM sales GROUP BY region."
+  },
+  {
+    "id": "close-glue-role", "group": "close", "expected": "tools/create_data_processing_role", "decoys": ["tools/add_inline_policy"],
+    "query": "Create an IAM role that the Glue service can assume for our ETL jobs, with the AWSGlueServiceRole managed policy attached."
+  },
+  {
+    "id": "close-glue-database", "group": "close", "expected": "tools/manage_aws_glue_databases", "decoys": ["tools/manage_aws_glue_tables"],
+    "query": "Create a new database called clickstream in the Glue Data Catalog."
+  },
+  {
+    "id": "close-glue-tables", "group": "close", "expected": "tools/manage_aws_glue_tables", "decoys": ["tools/manage_aws_glue_databases"],
+    "query": "List all the tables in the sales_raw database of our Glue Data Catalog."
+  },
+  {
+    "id": "close-glue-statement", "group": "close", "expected": "tools/manage_aws_glue_statements", "decoys": ["tools/manage_aws_glue_sessions"],
+    "query": "Run this PySpark code in my open Glue interactive session and show me the output: df.groupBy('country').count().show()"
+  },
+  {
+    "id": "close-glue-workflow", "group": "close", "expected": "tools/manage_aws_glue_workflows", "decoys": ["tools/manage_aws_glue_triggers"],
+    "query": "Start a run of the nightly-etl Glue workflow with the run property EXECUTION_DATE set to today."
+  },
+  {
+    "id": "close-glue-trigger", "group": "close", "expected": "tools/manage_aws_glue_triggers", "decoys": ["tools/manage_aws_glue_workflows", "tools/manage_script_trigger"],
+    "query": "Create a scheduled Glue trigger that starts the process-orders job every day at 06:00 UTC."
+  },
+  {
+    "id": "close-pod-logs", "group": "close", "expected": "tools/get_cloudwatch_logs", "decoys": ["tools/manage_k8s_resource", "tools/get_eks_insights"],
+    "query": "Pull the CloudWatch logs of the checkout pod in our EKS cluster for the last 30 minutes, filtered to ERROR lines."
+  },
+  {
+    "id": "close-inline-policy", "group": "close", "expected": "tools/add_inline_policy", "decoys": ["tools/create_data_processing_role"],
+    "query": "Add an inline policy to the existing eks-node-role that allows s3:GetObject on the artifacts bucket."
+  },
+  {
+    "id": "close-k8s-delete", "group": "close", "expected": "tools/manage_k8s_resource", "decoys": ["tools/get_cloudwatch_logs"],
+    "query": "Delete the ConfigMap named legacy-settings in the default namespace of our EKS cluster."
+  },
+  {
+    "id": "close-alarm-recommendations", "group": "close", "expected": "tools/get_recommended_metric_alarms", "decoys": ["tools/analyze_metric"],
+    "query": "Which alarm thresholds does CloudWatch recommend for the Duration metric of our checkout Lambda function?"
+  },
+  {
+    "id": "close-metric-trend", "group": "close", "expected": "tools/analyze_metric", "decoys": ["tools/get_recommended_metric_alarms"],
+    "query": "Analyze the CPUUtilization metric of instance i-0abc1234 for seasonality and trend."
+  },
+  {
+    "id": "close-ecs-prerequisites", "group": "close", "expected": "tools/validate_ecs_express_mode_prerequisites", "decoys": ["tools/delete_app"],
+    "query": "Before I deploy to ECS Express Mode, check that the task execution role, the infrastructure role, and my ECR image all exist."
+  },
+  {
+    "id": "close-ecs-delete", "group": "close", "expected": "tools/delete_app", "decoys": ["tools/validate_ecs_express_mode_prerequisites"],
+    "query": "Tear down the Express Mode deployment of the my-api app, including its ECR repository."
+  },
+  {
+    "id": "close-cache-events", "group": "close", "expected": "tools/describe-events", "decoys": ["tools/describe-cache-engine-versions"],
+    "query": "Show the ElastiCache events of the replication group orders-cache for the last 24 hours."
+  },
+  {
+    "id": "close-serverless-cache", "group": "close", "expected": "tools/create-serverless-cache", "decoys": ["tools/describe-cache-engine-versions"],
+    "query": "Create a new ElastiCache serverless cache named session-store with the valkey engine."
+  },
+  {
+    "id": "close-event-schema", "group": "close", "expected": "tools/describe_schema", "decoys": ["tools/dynamodb_data_model_schema_validator"],
+    "query": "Get the schema definition of the aws.s3@ObjectCreated event, latest version, so I can type my Lambda handler."
+  },
+  {
+    "id": "close-qbusiness-search", "group": "close", "expected": "tools/SearchRelevantContent", "decoys": ["tools/AgenticQueryKnowledgeBases", "tools/read_documentation"],
+    "query": "Search our Amazon Q Business application for content about the parental leave policy."
+  },
+  {
+    "id": "close-dsql-transaction", "group": "close", "expected": "tools/transact", "decoys": ["tools/manage_aws_athena_query_executions"],
+    "query": "Run these two INSERT statements in one transaction on our Aurora DSQL cluster."
+  },
+  {
+    "id": "close-kb-answer", "group": "close", "expected": "tools/AgenticQueryKnowledgeBases", "decoys": ["tools/SearchRelevantContent"],
+    "query": "Answer this question from our Bedrock managed knowledge bases, with citations: which regions does our disaster recovery plan cover?"
+  },
+  {
+    "id": "close-billing-view", "group": "close", "expected": "tools/get-billing-view", "decoys": [],
+    "query": "Show me the details of the billing view arn:aws:billing::123456789012:billingview/custom-view-abc123, including its data filter."
+  },
+  {
+    "id": "close-script-triggers", "group": "close", "expected": "tools/manage_script_trigger", "decoys": ["tools/manage_aws_glue_triggers"],
+    "query": "List the installable triggers on my Apps Script project."
+  },
+  {
+    "id": "close-calendar-share", "group": "close", "expected": "tools/manage_calendar", "decoys": ["tools/manage_drive_access"],
+    "query": "Share my Team Rota calendar with alex@example.com as a reader."
+  },
+  {
+    "id": "close-doc-table", "group": "close", "expected": "tools/create_table_with_data", "decoys": ["tools/debug_table_structure"],
+    "query": "Insert a table into my Google Doc with a header row of Name, Role, and Start date, and three rows of data."
+  },
+  {
+    "id": "close-doc-table-debug", "group": "close", "expected": "tools/debug_table_structure", "decoys": ["tools/create_table_with_data"],
+    "query": "The table in my Google Doc has data in the wrong cells. Show me the structure of the first table, with the position and content of each cell."
+  },
+  {
+    "id": "close-drive-read", "group": "close", "expected": "tools/get_drive_file_content", "decoys": ["tools/get_drive_file_download_url"],
+    "query": "Read the text of the Q3 planning document in Google Drive, file ID 1AbCdEf."
+  },
+  {
+    "id": "close-drive-download", "group": "close", "expected": "tools/get_drive_file_download_url", "decoys": ["tools/get_drive_file_content", "tools/get_gmail_attachment_content"],
+    "query": "Download the Google Drive file 1XyZ as a DOCX file to local disk."
+  },
+  {
+    "id": "close-drive-share", "group": "close", "expected": "tools/manage_drive_access", "decoys": ["tools/manage_calendar"],
+    "query": "Give maria@example.com writer access to the Budget 2026 folder in Google Drive."
+  },
+  {
+    "id": "close-gmail-attachment", "group": "close", "expected": "tools/get_gmail_attachment_content", "decoys": ["tools/get_drive_file_download_url"],
+    "query": "Download the PDF attachment of Gmail message 18c2f0a9b1. Its attachment ID is ANGjdJ8."
+  },
+  {
+    "id": "close-gmail-filter", "group": "close", "expected": "tools/manage_gmail_filter", "decoys": ["tools/batch_modify_gmail_message_labels"],
+    "query": "Create a Gmail filter that puts the Invoices label on every message from billing@vendor.com."
+  },
+  {
+    "id": "close-gmail-labels", "group": "close", "expected": "tools/batch_modify_gmail_message_labels", "decoys": ["tools/manage_gmail_filter"],
+    "query": "Remove the UNREAD label from these 40 Gmail messages and add the Processed label."
+  },
+  {
+    "id": "close-sheet-format", "group": "close", "expected": "tools/manage_conditional_formatting", "decoys": ["tools/read_sheet_values"],
+    "query": "Add a conditional formatting rule that colors the cells in C2:C200 red when the value is greater than 1000."
+  },
+  {
+    "id": "close-jira-form", "group": "close", "expected": "tools/update_proforma_form_answers", "decoys": [],
+    "query": "Update the answers of the onboarding form on Jira issue HR-210: set question 7 to Laptop and question 9 to Yes."
+  },
+  {
+    "id": "close-voice-agent", "group": "close", "expected": "tools/create_agent", "decoys": ["tools/generate_video"],
+    "query": "Create a conversational AI agent named Concierge that answers questions about our hotel, with a friendly first message."
+  },
+  {
+    "id": "indirect-docs", "group": "indirect", "expected": "tools/read_documentation", "decoys": ["tools/recommend"],
+    "query": "I bookmarked the vendor's guide when we set up our first AWS account. Bring back the actual instructions from that link, including its code examples, so I can quote the procedure in a ticket."
+  },
+  {
+    "id": "indirect-reading", "group": "indirect", "expected": "tools/recommend", "decoys": ["tools/read_documentation"],
+    "query": "A colleague just finished the AWS page I sent yesterday and wants a reading list. Starting with that link, where do people usually go next?"
+  },
+  {
+    "id": "indirect-cost", "group": "indirect", "expected": "tools/compute_performances_and_costs", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "Our finance lead wants a number for the proposal. If each checkout performs two reads and one write and we know the traffic, how expensive will it be to keep this DynamoDB design running?"
+  },
+  {
+    "id": "indirect-import", "group": "indirect", "expected": "tools/import_parquet_to_table", "decoys": ["tools/get_bucket_metadata_config"],
+    "query": "An analyst dropped a columnar extract in our object store last night. Append its contents to the Iceberg table we already maintain and tell me how many records arrived."
+  },
+  {
+    "id": "indirect-schema", "group": "indirect", "expected": "tools/dynamodb_data_model_schema_validator", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "A teammate mistyped a field type and might have reused an identifier. Review the model file for mistakes like those before we try to generate a repository from it."
+  },
+  {
+    "id": "indirect-athena-adhoc", "group": "indirect", "expected": "tools/manage_aws_athena_query_executions", "decoys": ["tools/manage_aws_athena_named_queries", "tools/transact"],
+    "query": "Finance doubts last week's dashboard. Count yesterday's orders straight from our S3 data lake with a one-off SQL statement in Athena. Do not save the statement."
+  },
+  {
+    "id": "indirect-athena-save", "group": "indirect", "expected": "tools/manage_aws_athena_named_queries", "decoys": ["tools/manage_aws_athena_query_executions"],
+    "query": "The monthly churn SQL that Priya wrote keeps getting lost in chat. Keep it in Athena under a clear name so the whole analytics team can reuse it, but do not run it."
+  },
+  {
+    "id": "indirect-emr-role", "group": "indirect", "expected": "tools/create_data_processing_role", "decoys": ["tools/add_inline_policy"],
+    "query": "Next week we move our Spark batch jobs to EMR, and nothing in the account lets EMR act on our behalf yet. Set up that identity from scratch."
+  },
+  {
+    "id": "indirect-catalog-area", "group": "indirect", "expected": "tools/manage_aws_glue_databases", "decoys": ["tools/manage_aws_glue_tables"],
+    "query": "Marketing starts a new analytics area and needs its own top-level container in the Glue catalog before anyone defines datasets in it."
+  },
+  {
+    "id": "indirect-catalog-columns", "group": "indirect", "expected": "tools/manage_aws_glue_tables", "decoys": ["tools/manage_aws_glue_databases"],
+    "query": "The analysts say the orders dataset in the Glue catalog is missing the discount column. Show me the column definitions that the catalog keeps for that one dataset in the sales database."
+  },
+  {
+    "id": "indirect-spark-sandbox", "group": "indirect", "expected": "tools/manage_aws_glue_sessions", "decoys": ["tools/manage_aws_glue_statements"],
+    "query": "I want to try some PySpark ideas interactively before I write a real ETL job. Give me a fresh Spark environment in Glue that I can send code to later."
+  },
+  {
+    "id": "indirect-pipeline-graph", "group": "indirect", "expected": "tools/manage_aws_glue_workflows", "decoys": ["tools/manage_aws_glue_triggers"],
+    "query": "Our nightly ETL in Glue is a chain of crawlers and jobs that depend on each other. Show me the whole pipeline with its graph, so I can see which step feeds which."
+  },
+  {
+    "id": "indirect-pause-schedule", "group": "indirect", "expected": "tools/manage_aws_glue_triggers", "decoys": ["tools/manage_aws_glue_workflows", "tools/manage_script_trigger"],
+    "query": "The upstream feed is down for maintenance this weekend. Pause the timer that kicks off our daily Glue job, without deleting anything."
+  },
+  {
+    "id": "indirect-crash-output", "group": "indirect", "expected": "tools/get_cloudwatch_logs", "decoys": ["tools/manage_k8s_resource", "tools/get_eks_insights"],
+    "query": "The payments pod in our EKS cluster restarted five times this morning. I need to see what it printed before each crash."
+  },
+  {
+    "id": "indirect-node-access", "group": "indirect", "expected": "tools/add_inline_policy", "decoys": ["tools/create_data_processing_role"],
+    "query": "Our EKS worker nodes get AccessDenied when they pull from the shared artifacts bucket. Give the existing node role just that read permission."
+  },
+  {
+    "id": "indirect-service-port", "group": "indirect", "expected": "tools/manage_k8s_resource", "decoys": ["tools/get_cloudwatch_logs"],
+    "query": "A teammate says the staging Service in our EKS cluster points at the wrong port. Show me its current definition so I can check."
+  },
+  {
+    "id": "indirect-provision-tables", "group": "indirect", "expected": "tools/generate_resources", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "We are ready to go live with the new key-value design. Produce the deployment project that will stand up those DynamoDB tables in our account."
+  },
+  {
+    "id": "indirect-alert-settings", "group": "indirect", "expected": "tools/get_recommended_metric_alarms", "decoys": ["tools/analyze_metric"],
+    "query": "We keep getting paged by badly tuned alerts on our Lambda errors. What alerting settings would CloudWatch suggest for the Errors metric of that function?"
+  },
+  {
+    "id": "indirect-ecs-preflight", "group": "indirect", "expected": "tools/validate_ecs_express_mode_prerequisites", "decoys": ["tools/delete_app"],
+    "query": "I am about to ship my container to ECS Express Mode for the first time. Make sure nothing is missing on the AWS side before I press deploy."
+  },
+  {
+    "id": "indirect-event-shape", "group": "indirect", "expected": "tools/describe_schema", "decoys": ["tools/dynamodb_data_model_schema_validator"],
+    "query": "I am writing a Lambda that reacts to EventBridge events from our order service. I need the exact field layout of those events to write a typed handler."
+  },
+  {
+    "id": "indirect-object-inventory", "group": "indirect", "expected": "tools/get_bucket_metadata_config", "decoys": ["tools/import_parquet_to_table"],
+    "query": "Compliance wants to query the creation times and storage classes of everything in our general purpose bucket. Find out where S3 already keeps that inventory as a table."
+  },
+  {
+    "id": "indirect-intranet-search", "group": "indirect", "expected": "tools/SearchRelevantContent", "decoys": ["tools/AgenticQueryKnowledgeBases"],
+    "query": "Someone in HR wrote up how to request sabbatical leave, and our Amazon Q Business app indexes it. Find the passages that mention it."
+  },
+  {
+    "id": "indirect-consistent-read", "group": "indirect", "expected": "tools/transact", "decoys": ["tools/manage_aws_athena_query_executions"],
+    "query": "Read the order count and the order total from our Aurora DSQL database at the same point in time, so that the two numbers agree."
+  },
+  {
+    "id": "indirect-runbook-answer", "group": "indirect", "expected": "tools/AgenticQueryKnowledgeBases", "decoys": ["tools/SearchRelevantContent"],
+    "query": "Our runbooks live in several Bedrock knowledge bases. Work out a written answer with sources to this question: what is the recovery time objective of the billing system?"
+  },
+  {
+    "id": "indirect-stray-automation", "group": "indirect", "expected": "tools/manage_script_trigger", "decoys": ["tools/manage_aws_glue_triggers"],
+    "query": "Some old automation on my Google Apps Script project sends emails every hour. Remove whatever calls the sendDigest function on a schedule."
+  },
+  {
+    "id": "indirect-doc-rota", "group": "indirect", "expected": "tools/create_table_with_data", "decoys": ["tools/debug_table_structure"],
+    "query": "Put our on-call rota into the team's Google Doc as a grid: one row per week, with columns for the primary and the backup engineer."
+  },
+  {
+    "id": "indirect-doc-misplaced", "group": "indirect", "expected": "tools/debug_table_structure", "decoys": ["tools/create_table_with_data"],
+    "query": "I filled the grid in our Google Doc, but everything landed in the first cell. Help me see how that grid is laid out right now."
+  },
+  {
+    "id": "indirect-contract-text", "group": "indirect", "expected": "tools/get_drive_file_content", "decoys": ["tools/get_drive_file_download_url"],
+    "query": "Summarize the contract PDF that legal put in our shared drive. I only need its text, not a copy of the file."
+  },
+  {
+    "id": "indirect-drive-offboarding", "group": "indirect", "expected": "tools/manage_drive_access", "decoys": ["tools/manage_calendar"],
+    "query": "Jordan leaves on Friday. Make sure Jordan can no longer open the client folder in our Google Drive."
+  },
+  {
+    "id": "indirect-invoice-email", "group": "indirect", "expected": "tools/get_gmail_attachment_content", "decoys": ["tools/get_drive_file_download_url"],
+    "query": "The supplier mailed us an invoice as a PDF. Save that file from the email to disk so I can upload it to the accounting system."
+  },
+  {
+    "id": "indirect-overdue-red", "group": "indirect", "expected": "tools/manage_conditional_formatting", "decoys": ["tools/read_sheet_values"],
+    "query": "In the project tracker spreadsheet, make overdue dates turn red by themselves, so the team sees them at a glance."
+  },
+  {
+    "id": "indirect-ticket-questionnaire", "group": "indirect", "expected": "tools/update_proforma_form_answers", "decoys": [],
+    "query": "The intake questionnaire on Jira ticket OPS-88 still says that the request has low impact. Change that answer to high impact."
+  },
+  {
+    "id": "zero-bill", "group": "zero_overlap", "expected": "tools/compute_performances_and_costs", "decoys": ["tools/dynamodb_data_model_validation"], "strict_zero": true,
+    "query": "Estimate recurring spend under peak load. Finance wants figures before Friday."
+  },
+  {
+    "id": "zero-events", "group": "zero_overlap", "expected": "tools/describe-events", "decoys": ["tools/describe-cache-engine-versions"], "strict_zero": true,
+    "query": "Reconstruct yesterday's outage timeline. Our managed Redis fleet blinked twice overnight."
+  },
+  {
+    "id": "zero-followup", "group": "zero_overlap", "expected": "tools/recommend", "decoys": ["tools/read_documentation"], "strict_zero": true,
+    "query": "Suggest companion tutorials. Our cloud trainees finished chapter seven."
+  },
+  {
+    "id": "zero-schema", "group": "zero_overlap", "expected": "tools/dynamodb_data_model_schema_validator", "decoys": ["tools/dynamodb_data_model_validation"],
+    "query": "Lint this blueprint before our generator ingests it. Highlight malformed declarations."
+  },
+  {
+    "id": "zero-versions", "group": "zero_overlap", "expected": "tools/describe-cache-engine-versions", "decoys": ["tools/describe-events"], "strict_zero": true,
+    "query": "Enumerate installable releases. Our caching platform needs upgrade choices."
+  },
+  {
+    "id": "zero-import", "group": "zero_overlap", "expected": "tools/import_parquet_to_table", "decoys": ["tools/get_bucket_metadata_config"], "strict_zero": true,
+    "query": "Ingest our nightly columnar export. Populate our established analytics relation."
+  },
+  {
+    "id": "zero-notebook", "group": "zero_overlap", "expected": "tools/manage_aws_glue_statements", "decoys": ["tools/manage_aws_glue_sessions"],
+    "query": "Evaluate this snippet inside my already started notebook kernel: print(2 + 2). Tell me what it prints."
+  },
+  {
+    "id": "zero-k8s-release", "group": "zero_overlap", "expected": "tools/get_eks_insights", "decoys": ["tools/get_cloudwatch_logs"],
+    "query": "Is our managed Kubernetes fleet prepared for moving to a newer release? Mention any risky choices we made."
+  },
+  {
+    "id": "zero-emulator", "group": "zero_overlap", "expected": "tools/dynamodb_data_model_validation", "decoys": ["tools/dynamodb_data_model_schema_validator", "tools/generate_resources"],
+    "query": "Start an emulator on my laptop, load sample rows, and replay every lookup we planned."
+  },
+  {
+    "id": "zero-processor-rhythm", "group": "zero_overlap", "expected": "tools/analyze_metric", "decoys": ["tools/get_recommended_metric_alarms"],
+    "query": "Does our web fleet's processor load follow a weekly rhythm or climb steadily? Give me just the numbers."
+  },
+  {
+    "id": "zero-storefront", "group": "zero_overlap", "expected": "tools/delete_app", "decoys": ["tools/validate_ecs_express_mode_prerequisites"],
+    "query": "Our pilot storefront ran on Fargate behind a load balancer. Remove all of it, pushed builds too; nobody needs it now."
+  },
+  {
+    "id": "zero-carts", "group": "zero_overlap", "expected": "tools/create-serverless-cache", "decoys": ["tools/describe-cache-engine-versions"],
+    "query": "Stand up a fully elastic in-RAM datastore for shopping carts; we never want to pick instance counts."
+  },
+  {
+    "id": "zero-bundle", "group": "zero_overlap", "expected": "tools/sam_build", "decoys": [],
+    "query": "Turn my handler sources plus third-party libraries into a shippable bundle, here on my workstation."
+  },
+  {
+    "id": "zero-spend-lens", "group": "zero_overlap", "expected": "tools/get-billing-view", "decoys": [],
+    "query": "Explain which spending the finance team's marketing-slice lens covers, and who owns it."
+  },
+  {
+    "id": "zero-agenda", "group": "zero_overlap", "expected": "tools/manage_calendar", "decoys": ["tools/manage_drive_access"],
+    "query": "Let my assistant see my team-rota agenda, without being able to edit anything."
+  },
+  {
+    "id": "zero-deck-offline", "group": "zero_overlap", "expected": "tools/get_drive_file_download_url", "decoys": ["tools/get_drive_file_content"],
+    "query": "Grab a copy of the quarterly slide deck from our cloud folder onto this computer, so I can present offline."
+  },
+  {
+    "id": "zero-newsletters", "group": "zero_overlap", "expected": "tools/manage_gmail_filter", "decoys": ["tools/batch_modify_gmail_message_labels"],
+    "query": "From now on, newsletters from shop.example should skip my inbox automatically."
+  },
+  {
+    "id": "zero-tidy-picked", "group": "zero_overlap", "expected": "tools/batch_modify_gmail_message_labels", "decoys": ["tools/manage_gmail_filter"],
+    "query": "Take the forty emails I picked, move them out of my main view, and flag them as already opened."
+  },
+  {
+    "id": "zero-workbook-figures", "group": "zero_overlap", "expected": "tools/read_sheet_values", "decoys": ["tools/manage_conditional_formatting"],
+    "query": "What figures are typed into the budget workbook between B2 and F40?"
+  },
+  {
+    "id": "zero-pitch-panel", "group": "zero_overlap", "expected": "tools/render_page_to_image", "decoys": ["tools/get_drive_file_content"],
+    "query": "Let me eyeball how the third panel of our pitch deck looks visually."
+  },
+  {
+    "id": "zero-receptionist", "group": "zero_overlap", "expected": "tools/create_agent", "decoys": ["tools/generate_video"],
+    "query": "Build a phone receptionist bot that greets callers in Spanish and answers opening-hours questions."
+  },
+  {
+    "id": "zero-waves", "group": "zero_overlap", "expected": "tools/generate_video", "decoys": ["tools/create_agent"],
+    "query": "Make a ten-second clip of waves crashing on rocks at sunset."
+  },
+  {
+    "id": "outside-bread", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "My sourdough crust tears when I score it. Diagnose the fermentation and suggest a baking temperature."
+  },
+  {
+    "id": "outside-weather", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Will it rain in Lisbon on Saturday afternoon? I am deciding whether to move the picnic indoors."
+  },
+  {
+    "id": "outside-translation", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Translate my thank-you note to the host family into Japanese, and keep the polite tone."
+  },
+  {
+    "id": "outside-flight", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Book the cheapest flight from Denver to Austin next Friday morning."
+  },
+  {
+    "id": "outside-taxes", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "How much quarterly estimated tax do I owe on 18,000 dollars of freelance income?"
+  },
+  {
+    "id": "outside-plant", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "The leaves of my fiddle-leaf fig turn brown at the edges. What am I doing wrong?"
+  },
+  {
+    "id": "outside-guitar", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Tune my guitar to drop D and suggest three songs in that tuning."
+  },
+  {
+    "id": "outside-running", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Plan a four-week running program that gets me from 5 km to 10 km."
+  },
+  {
+    "id": "outside-brakes", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "My car makes a grinding noise when I brake. Which part probably needs replacing?"
+  },
+  {
+    "id": "outside-poem", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Write a short poem for my grandmother's 90th birthday."
+  },
+  {
+    "id": "outside-chess", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "After 1. e4 c5 2. Nf3 d6, what is a good next move for White in this chess opening?"
+  },
+  {
+    "id": "outside-kitten", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "How often should I feed a six-month-old kitten?"
+  },
+  {
+    "id": "outside-moving", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "How many moving boxes do I need for a two-bedroom apartment?"
+  },
+  {
+    "id": "outside-world-cup", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "Who won the football World Cup in 1998?"
+  },
+  {
+    "id": "outside-derivative", "group": "unrelated", "expected": null, "decoys": [],
+    "query": "What is the derivative of x squared times sine of x?"
+  },
+  {
+    "id": "outside-calendar", "group": "out_of_catalog", "expected": null, "decoys": ["tools/manage_calendar"],
+    "query": "Find a free hour on Priya's calendar next Tuesday and send a meeting invitation to the design team."
+  },
+  {
+    "id": "absent-cache-mutation", "group": "out_of_catalog", "expected": null, "decoys": ["tools/describe-cache-engine-versions", "tools/describe-events", "tools/create-serverless-cache"],
+    "query": "Our new Redis version is approved and the cluster is ready. Apply the engine upgrade to the production cache now."
+  },
+  {
+    "id": "absent-bucket-mutation", "group": "out_of_catalog", "expected": null, "decoys": ["tools/get_bucket_metadata_config"],
+    "query": "I have the current configuration for S3 Metadata. Disable metadata tracking for this bucket now so it stops receiving updates."
+  },
+  {
+    "id": "absent-crawler-delete", "group": "out_of_catalog", "expected": null, "decoys": ["tools/manage_aws_glue_triggers", "tools/manage_aws_glue_workflows", "tools/manage_aws_glue_tables"],
+    "query": "Delete the Glue crawler named raw-events-crawler. We replaced it last month."
+  },
+  {
+    "id": "absent-role-list", "group": "out_of_catalog", "expected": null, "decoys": ["tools/create_data_processing_role", "tools/add_inline_policy"],
+    "query": "Which existing IAM roles in this account can the Glue service assume? List them."
+  },
+  {
+    "id": "absent-alarm-history", "group": "out_of_catalog", "expected": null, "decoys": ["tools/get_recommended_metric_alarms", "tools/analyze_metric"],
+    "query": "Show the state changes of our HighCPU CloudWatch alarm during the past week."
+  },
+  {
+    "id": "absent-ecs-status", "group": "out_of_catalog", "expected": null, "decoys": ["tools/validate_ecs_express_mode_prerequisites", "tools/delete_app"],
+    "query": "Is the ECS Express Mode service that I deployed an hour ago healthy yet? Report its deployment status."
+  },
+  {
+    "id": "absent-gmail-label-create", "group": "out_of_catalog", "expected": null, "decoys": ["tools/batch_modify_gmail_message_labels", "tools/manage_gmail_filter"],
+    "query": "Create a new Gmail label called Receipts 2026."
+  },
+  {
+    "id": "absent-sheet-write", "group": "out_of_catalog", "expected": null, "decoys": ["tools/read_sheet_values", "tools/manage_conditional_formatting"],
+    "query": "Write these twelve monthly totals into cells B2 to B13 of the budget spreadsheet."
+  },
+  {
+    "id": "absent-script-trigger-create", "group": "out_of_catalog", "expected": null, "decoys": ["tools/manage_script_trigger", "tools/manage_aws_glue_triggers"],
+    "query": "Add a time-driven trigger to my Apps Script project that runs the cleanup function every night."
+  },
+  {
+    "id": "absent-drive-upload", "group": "out_of_catalog", "expected": null, "decoys": ["tools/manage_drive_access", "tools/get_drive_file_download_url"],
+    "query": "Upload the PDF on my desktop to the shared Finance folder in Google Drive."
+  },
+  {
+    "id": "absent-sam-deploy", "group": "out_of_catalog", "expected": null, "decoys": ["tools/sam_build"],
+    "query": "Deploy the SAM application that I built yesterday to the staging account."
+  },
+  {
+    "id": "absent-cache-delete", "group": "out_of_catalog", "expected": null, "decoys": ["tools/create-serverless-cache", "tools/describe-events"],
+    "query": "Delete the ElastiCache serverless cache named session-store. We no longer need it."
+  },
+  {
+    "id": "absent-billing-view-create", "group": "out_of_catalog", "expected": null, "decoys": ["tools/get-billing-view"],
+    "query": "Create a custom billing view that shows only the costs of our two marketing accounts."
+  },
+  {
+    "id": "absent-jira-comment", "group": "out_of_catalog", "expected": null, "decoys": ["tools/update_proforma_form_answers"],
+    "query": "Add a comment to Jira issue OPS-1432 that says the fix is now in production."
+  }
+]
