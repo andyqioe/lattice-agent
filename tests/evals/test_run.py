@@ -124,7 +124,7 @@ def test_run_all_stops_at_the_cap(make_result: Callable[..., Result]) -> None:
 
 def test_read_settings_needs_a_model() -> None:
     with pytest.raises(RunError, match="LLM_MODEL"):
-        read_settings({}, 15, 300.0, Path("evals/retrieval/queries.json"))
+        read_settings({}, 15, 300.0, load_requests())
 
 
 def test_check_arms(settings: Settings) -> None:

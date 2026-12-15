@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
 from evals.retrieval.catalog import load_catalog
-from evals.retrieval.queries import Request, load_requests
+from evals.retrieval.queries import QUERIES_PATH, Request, hash_queries, load_requests
 from evals.retrieval.run import Arm, End, Result, Settings
 from evals.retrieval.score import (
     Metric,
@@ -15,6 +17,7 @@ from evals.retrieval.score import (
     check_results,
     compare,
     latest,
+    main,
     measure,
     render_report,
     summarize,
@@ -188,3 +191,39 @@ def test_render_report(make_result: Callable[..., Result]) -> None:
     assert f"| {_LABEL} | {_DECOY} | yes | 0 | 1 |" in report
     assert "Decision: mcpfs semantic search is possibly worse" in report
     assert "No episode ran a command that names the eval directory." in report
+
+
+def test_main_checks_query_texts(
+    tmp_path: Path, make_result: Callable[..., Result], settings: Settings
+) -> None:
+    stamped = settings.model_copy(
+        update={"queries_sha256": hash_queries(load_requests())}
+    )
+    results = [
+        make_result(_ECS.id, [_LABEL], Arm.NATIVE),
+        make_result(_ECS.id, [_DECOY], Arm.SEMANTIC),
+        make_result(_ABSENT.id, [], Arm.NATIVE),
+        make_result(_ABSENT.id, [], Arm.SEMANTIC),
+    ]
+    results_path = tmp_path / "results.jsonl"
+    results_path.write_text(
+        "".join(
+            f"{r.model_copy(update={'settings': stamped}).model_dump_json()}\n"
+            for r in results
+        )
+    )
+    entries = json.loads(QUERIES_PATH.read_text())
+    ecs_entry = next(entry for entry in entries if entry["id"] == _ECS.id)
+    queries_path = tmp_path / "queries.json"
+    args = [
+        *["--results", str(results_path), "--queries", str(queries_path)],
+        *["--output", str(tmp_path / "report.md")],
+    ]
+
+    ecs_entry["expected"] = f"tools/{_DECOY}"
+    queries_path.write_text(json.dumps(entries))
+    assert main(args) == 0
+
+    ecs_entry["query"] += " Now."
+    queries_path.write_text(json.dumps(entries))
+    assert main(args) == 2

@@ -71,8 +71,10 @@ The 22 prototype requests stay, with their ids, and two prototype tools already 
 
 `tests/evals/test_queries.py` checks the rules: unique ids, the group sizes, known tools, labels that agree with the group, verbatim phrases, and no shared content word in `zero_overlap` requests.
 A person must check that exactly one tool fits each request with a label, and that no tool fits the others.
-After that review, the file stays frozen.
-Each result keeps the SHA-256 of `queries.json`, and `score.py` refuses results of other queries.
+This review can come before or after the runs.
+Each result keeps the SHA-256 of the id and the query text of each request, because an episode depends on nothing else in `queries.json`.
+`score.py` refuses results of other ids or query texts.
+A fix to a label, a decoy, or a group needs no new run: run `score.py` again.
 
 ## Run the agent
 

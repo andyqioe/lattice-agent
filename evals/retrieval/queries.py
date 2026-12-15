@@ -11,6 +11,8 @@ its path in the mounted catalog, tools/NAME. load_requests keeps the names.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
@@ -97,6 +99,17 @@ _REQUESTS: Final = TypeAdapter(tuple[Request, ...])
 
 def load_requests(path: Path = QUERIES_PATH) -> tuple[Request, ...]:
     return _REQUESTS.validate_json(path.read_bytes())
+
+
+def hash_queries(requests: Sequence[Request]) -> str:
+    """Returns the SHA-256 of the id and the query text of each request, in order.
+
+    An episode depends on these, and on nothing else in queries.json. The
+    labels, decoys, and groups change only the score, so a fix to them keeps
+    the results valid.
+    """
+    queries = [(request.id, request.query) for request in requests]
+    return hashlib.sha256(json.dumps(queries, ensure_ascii=False).encode()).hexdigest()
 
 
 def check_requests(requests: Sequence[Request], tools: Sequence[Tool]) -> list[str]:

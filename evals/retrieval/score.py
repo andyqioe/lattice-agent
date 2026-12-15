@@ -17,7 +17,6 @@ the tools that the agent saw, in rank order.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import random
 import re
 import statistics
@@ -30,7 +29,13 @@ from pathlib import Path
 from typing import Final, assert_never
 
 from evals.retrieval.catalog import Tool, load_catalog
-from evals.retrieval.queries import QUERIES_PATH, Group, Request, load_requests
+from evals.retrieval.queries import (
+    QUERIES_PATH,
+    Group,
+    Request,
+    hash_queries,
+    load_requests,
+)
 from evals.retrieval.run import Arm, Command, End, Result, load_results
 from evals.retrieval.similarity import Tier, find_neighbors
 
@@ -286,7 +291,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     requests = load_requests(args.queries)
     try:
         check_results(results, requests)
-        _check_queries(results[0].settings.queries_sha256, args.queries)
+        _check_queries(results[0].settings.queries_sha256, requests)
     except ScoreError as error:
         print(f"score: {error}", file=sys.stderr)
         return 2
@@ -351,13 +356,13 @@ def _estimate(values: Mapping[str, float], seed: int) -> Estimate | None:
     return Estimate(statistics.fmean(ordered), means[tail], means[-tail - 1], size)
 
 
-def _check_queries(expected_sha256: str, queries: Path) -> None:
-    actual = hashlib.sha256(queries.read_bytes()).hexdigest()
+def _check_queries(expected_sha256: str, requests: Sequence[Request]) -> None:
+    actual = hash_queries(requests)
     if actual == expected_sha256:
         return
     raise ScoreError(
-        f"{queries} changed after the run: SHA-256 {actual[:12]}, not "
-        f"{expected_sha256[:12]}"
+        "the ids or the query texts changed after the run: SHA-256 "
+        f"{actual[:12]}, not {expected_sha256[:12]}"
     )
 
 

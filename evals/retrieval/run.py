@@ -50,7 +50,7 @@ from typing import IO, Final, assert_never
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from evals.retrieval.catalog import CATALOG_PATH, load_catalog
-from evals.retrieval.queries import QUERIES_PATH, Request, load_requests
+from evals.retrieval.queries import QUERIES_PATH, Request, hash_queries, load_requests
 from lattice_agent.mcp_config import StdioServer
 from lattice_agent.mcpfs import SearchMode
 
@@ -166,6 +166,7 @@ class Settings(BaseModel):
     timeout_s: float
     task_line: str
     catalog_sha256: str
+    # hash_queries of all the requests: a label fix keeps the results valid.
     queries_sha256: str
     # git describe of lattice-agent, with -dirty for changes that are not
     # committed.
@@ -240,7 +241,10 @@ def sample_requests(
 
 
 def read_settings(
-    env: Mapping[str, str], max_steps: int, timeout_s: float, queries: Path
+    env: Mapping[str, str],
+    max_steps: int,
+    timeout_s: float,
+    requests: Sequence[Request],
 ) -> Settings:
     """Returns the settings of a run, with the hashes of its inputs."""
     model = env.get("LLM_MODEL")
@@ -253,7 +257,7 @@ def read_settings(
         timeout_s=timeout_s,
         task_line=TASK_LINE,
         catalog_sha256=_hash_file(CATALOG_PATH),
-        queries_sha256=_hash_file(queries),
+        queries_sha256=hash_queries(requests),
         harness_commit=_describe_commit(),
         mcpfs_sha256=_hash_file(Path(fusefs)) if fusefs else None,
     )
@@ -377,16 +381,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     env = dict(os.environ)
     arms = list(dict.fromkeys(Arm(arm) for arm in args.arms))
+    requests = load_requests(args.queries)
     try:
-        settings = read_settings(env, args.max_steps, args.timeout_s, args.queries)
+        settings = read_settings(env, args.max_steps, args.timeout_s, requests)
         check_arms(arms, settings, env)
         results = load_results(args.results)
         _check_settings(results, settings)
     except RunError as error:
         print(f"run: {error}", file=sys.stderr)
         return 2
-    requests = sample_requests(load_requests(args.queries), args.sample, args.seed)
-    episodes = plan_episodes(requests, arms, args.repeats, args.seed)
+    sampled_requests = sample_requests(requests, args.sample, args.seed)
+    episodes = plan_episodes(sampled_requests, arms, args.repeats, args.seed)
     done = {result.key for result in results if result.end is not End.CRASHED}
     todo = [episode for episode in episodes if episode.key not in done]
     budget = Budget(args.max_cost_usd, results)

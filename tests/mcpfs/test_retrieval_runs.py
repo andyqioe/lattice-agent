@@ -16,7 +16,7 @@ from cli_runs import FINISH, StartLLM, make_env
 from mock_llm import MockLLM, ToolCall
 
 from evals.retrieval.mock_server import REPLY
-from evals.retrieval.queries import QUERIES_PATH, load_requests
+from evals.retrieval.queries import load_requests
 from evals.retrieval.run import (
     TASK_LINE,
     Arm,
@@ -41,7 +41,7 @@ _TIMEOUT_S: Final = 120.0
 
 def _settings(llm: MockLLM, **env: str) -> tuple[Settings, dict[str, str]]:
     environment = make_env(llm, **env)
-    settings = read_settings(environment, 5, _TIMEOUT_S, QUERIES_PATH)
+    settings = read_settings(environment, 5, _TIMEOUT_S, load_requests())
     return settings, environment
 
 

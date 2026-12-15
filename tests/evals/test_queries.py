@@ -9,7 +9,13 @@ import pytest
 from pydantic import ValidationError
 
 from evals.retrieval.catalog import load_catalog
-from evals.retrieval.queries import Group, Request, check_requests, load_requests
+from evals.retrieval.queries import (
+    Group,
+    Request,
+    check_requests,
+    hash_queries,
+    load_requests,
+)
 
 
 def _entry(
@@ -134,3 +140,16 @@ def test_groups_split_answerable_requests() -> None:
         Group.INDIRECT,
         Group.ZERO_OVERLAP,
     }
+
+
+def test_hash_queries_ignores_labels() -> None:
+    requests = load_requests()
+    first = requests[0]
+    relabeled = first.model_copy(
+        update={"group": Group.UNRELATED, "label": None, "decoys": ()}
+    )
+    reworded = first.model_copy(update={"query": first.query + " Now."})
+
+    assert hash_queries([relabeled, *requests[1:]]) == hash_queries(requests)
+    assert hash_queries([reworded, *requests[1:]]) != hash_queries(requests)
+    assert hash_queries(requests[::-1]) != hash_queries(requests)
