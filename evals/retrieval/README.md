@@ -162,21 +162,22 @@ The example has mcpfs next to lattice-agent.
 ```bash
 python3 ../mcpfs/examples/semantic-search/evaluate.py /tmp/catalog \
   --tools evals/retrieval/catalog.json --queries evals/retrieval/queries.json \
-  --methods literal bm25 --output /tmp/level1.json
+  --methods literal bm25 semantic --output /tmp/level1.json
 fusermount3 -u -- /tmp/catalog
 ```
 
-Results on 2026-12-09, without the semantic ranker, because this environment cannot download the E5 model:
+Results on 2026-12-15, with the E5 ranker (`--methods literal bm25 semantic`):
 
-| Requests | Count | Literal first / top 3 | BM25 first / top 3 |
-| --- | ---: | ---: | ---: |
-| All with a label | 102 | 10 / 10 | 64 / 78 |
-| `verbatim` | 10 | 10 / 10 | 10 / 10 |
-| `close` | 38 | 0 / 0 | 36 / 38 |
-| `indirect` | 32 | 0 / 0 | 18 / 30 |
-| `zero_overlap` | 22 | 0 / 0 | 0 / 0 |
+| Requests | Count | Literal first / top 3 | BM25 first / top 3 | Semantic first / top 3 |
+| --- | ---: | ---: | ---: | ---: |
+| All with a label | 102 | 10 / 10 | 64 / 78 | 65 / 85 |
+| `verbatim` | 10 | 10 / 10 | 10 / 10 | 9 / 10 |
+| `close` | 38 | 0 / 0 | 36 / 38 | 32 / 38 |
+| `indirect` | 32 | 0 / 0 | 18 / 30 | 20 / 27 |
+| `zero_overlap` | 22 | 0 / 0 | 0 / 0 | 4 / 10 |
 
-Of the 30 requests with no tool, literal search returned a tool for 0 and BM25 for 29.
+Of the 30 requests with no tool, literal search returned a tool for 0, BM25 for 29, and semantic search for 30.
+Semantic search has no score cutoff by default, so it always returns its nearest tools.
 Literal search matches the whole request as one substring, so it finds only the verbatim requests.
 In the agent runs, the agent chooses its own search words.
 
@@ -184,5 +185,5 @@ In the agent runs, the agent chooses its own search words.
 
 - The eval tests the choice of the tool, not the arguments.
 - A timeout has no token usage, so the cost cap does not count it.
-- The `semantic` arm, and the E5 similarity of the catalog, need the E5 model files. This environment blocks huggingface.co.
+- The `semantic` arm, and the E5 similarity of the catalog, need the E5 model files. The download needs huggingface.co and the host that it redirects to (`us.aws.cdn.hf.co` on 2026-12-15).
 - mcpfs reads `--server` in the arguments of a server as the start of the next server, so the mock server option is `--catalog-server`.
